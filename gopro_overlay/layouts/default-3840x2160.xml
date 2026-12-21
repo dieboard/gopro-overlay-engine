@@ -5,19 +5,20 @@
         <component type="datetime" x="0" y="34" format="%H:%M:%S.%f" truncate="5" size="44" align="right" rgb="255,255,255,140" outline_width="0"/>
     </composite>
 
-    <!-- Bottom left: location - compact, semi-transparent, district on top and hidden when empty -->
+    <!-- Bottom left: location - soft: values semi-transparent, labels a tint lighter, light outline.
+         District is on top and hidden when empty -->
     <composite x="24" y="1838" name="location">
-        <component type="metric" x="0" y="0" metric="district" prefix="District: " hide_empty="true" size="48" align="left" cache="False" rgb="255,255,255,190" outline="0,0,0,150"/>
-        <component type="metric" x="0" y="58" metric="street" prefix="Street: " size="48" align="left" cache="False" rgb="255,255,255,190" outline="0,0,0,150"/>
-        <component type="metric" x="0" y="116" metric="locality" prefix="Locality: " size="48" align="left" cache="False" rgb="255,255,255,190" outline="0,0,0,150"/>
-        <component type="metric" x="0" y="174" metric="city" prefix="City: " size="48" align="left" cache="False" rgb="255,255,255,190" outline="0,0,0,150"/>
-        <component type="metric" x="0" y="232" metric="state" prefix="State: " size="48" align="left" cache="False" rgb="255,255,255,190" outline="0,0,0,150"/>
+        <component type="metric" x="0" y="0" metric="district" prefix="District: " hide_empty="true" size="48" align="left" cache="False" rgb="255,255,255,165" outline="0,0,0,90" prefix_rgb="255,255,255,105" prefix_outline="0,0,0,55"/>
+        <component type="metric" x="0" y="58" metric="street" prefix="Street: " size="48" align="left" cache="False" rgb="255,255,255,165" outline="0,0,0,90" prefix_rgb="255,255,255,105" prefix_outline="0,0,0,55"/>
+        <component type="metric" x="0" y="116" metric="locality" prefix="Locality: " size="48" align="left" cache="False" rgb="255,255,255,165" outline="0,0,0,90" prefix_rgb="255,255,255,105" prefix_outline="0,0,0,55"/>
+        <component type="metric" x="0" y="174" metric="city" prefix="City: " size="48" align="left" cache="False" rgb="255,255,255,165" outline="0,0,0,90" prefix_rgb="255,255,255,105" prefix_outline="0,0,0,55"/>
+        <component type="metric" x="0" y="232" metric="state" prefix="State: " size="48" align="left" cache="False" rgb="255,255,255,165" outline="0,0,0,90" prefix_rgb="255,255,255,105" prefix_outline="0,0,0,55"/>
     </composite>
 
-    <!-- Top left, next to the date/time: speed -->
+    <!-- Top left, next to the date/time: speed - same subtle style as the date/time -->
     <composite x="300" y="30" name="big_mph">
-        <component type="metric_unit" x="0" y="0" metric="speed" units="speed" size="24" align="left" rgb="255,255,255,190" outline="0,0,0,150">{:~c}</component>
-        <component type="metric" x="0" y="22" metric="speed" units="speed" dp="0" size="64" align="left" rgb="255,255,255,190" outline="0,0,0,150"/>
+        <component type="metric_unit" x="0" y="0" metric="speed" units="speed" size="24" align="left" rgb="255,255,255,140" outline_width="0">{:~c}</component>
+        <component type="metric" x="0" y="22" metric="speed" units="speed" dp="0" size="64" align="left" rgb="255,255,255,140" outline_width="0"/>
     </composite>
 
     <!-- Turned off for now: GPS info (lock icon + lat/lon) - remove the comment markers to show again

@@ -411,7 +411,7 @@ class Widgets:
 
     @allow_attributes(
         {"x", "y", "metric", "size", "format", "dp", "units", "align", "cache", "rgb", "outline", "outline_width",
-         "prefix", "hide_empty"})
+         "prefix", "hide_empty", "prefix_rgb", "prefix_outline"})
     def create_metric(self, element, entry, **kwargs) -> Widget:
         metric_name = attrib(element, "metric")
 
@@ -422,21 +422,53 @@ class Widgets:
             hide_empty = battrib(element, "hide_empty", d=False)
             accessor = metric_accessor_from(metric_name)
 
+            def value_text():
+                return str(accessor(entry()) or "")
+
             def location_text():
-                value = str(accessor(entry()) or "")
+                value = value_text()
                 if not value and hide_empty:
                     return ""
                 return prefix + value
 
+            font = self._font(element, "size", d=16)
+            align = attrib(element, "align", d="left")
+            cache = battrib(element, "cache", d=True)
+            fill = rgbattr(element, "rgb", d=(255, 255, 255))
+            stroke = rgbattr(element, "outline", d=(0, 0, 0))
+            stroke_width = iattrib(element, "outline_width", d=2)
+
+            # prefix_rgb / prefix_outline: draw the prefix (label) in its own colour, value right behind it
+            prefix_rgb = rgbattr(element, "prefix_rgb", d=None)
+            prefix_outline = rgbattr(element, "prefix_outline", d=None)
+            if prefix and (prefix_rgb or prefix_outline) and align == "left":
+                label_width = int(math.ceil(font.getlength(prefix)))
+                return Composite(
+                    text(
+                        at=at(element),
+                        value=lambda: prefix if (value_text() or not hide_empty) else "",
+                        font=font, align=align, cache=cache,
+                        fill=prefix_rgb or fill,
+                        stroke=prefix_outline or stroke,
+                        stroke_width=stroke_width,
+                    ),
+                    text(
+                        at=at(element) + Coordinate(label_width, 0),
+                        value=value_text,
+                        font=font, align=align, cache=cache,
+                        fill=fill, stroke=stroke, stroke_width=stroke_width,
+                    ),
+                )
+
             return text(
                 at=at(element),
                 value=location_text,
-                font=self._font(element, "size", d=16),
-                align=attrib(element, "align", d="left"),
-                cache=battrib(element, "cache", d=True),
-                fill=rgbattr(element, "rgb", d=(255, 255, 255)),
-                stroke=rgbattr(element, "outline", d=(0, 0, 0)),
-                stroke_width=iattrib(element, "outline_width", d=2),
+                font=font,
+                align=align,
+                cache=cache,
+                fill=fill,
+                stroke=stroke,
+                stroke_width=stroke_width,
             )
         else:
             formatter = quantity_formatter_from(element)

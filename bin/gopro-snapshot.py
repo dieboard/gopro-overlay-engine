@@ -167,7 +167,20 @@ def probe(ffmpeg: FFMPEG, video: Path) -> dict:
         "duration": float(info["format"]["duration"]),
         "width": int(info["streams"][0]["width"]),
         "height": int(info["streams"][0]["height"]),
+        "audio": has_audio(ffmpeg, video),
     }
+
+
+def has_audio(ffmpeg: FFMPEG, video: Path) -> bool:
+    out = subprocess.run(
+        [str(ffmpeg.ffprobe()._path()), "-v", "error", "-select_streams", "a:0",
+         "-show_entries", "stream=index", "-of", "json", str(video)],
+        capture_output=True, text=True
+    ).stdout
+    try:
+        return len(json.loads(out).get("streams", [])) > 0
+    except ValueError:
+        return False
 
 
 class VideoSource:
@@ -176,8 +189,9 @@ class VideoSource:
     (fast, frame accurate) instead of decoding everything from the start of the joined video.
     """
 
-    def __init__(self, clips: List[Tuple[Path, float]]):
+    def __init__(self, clips: List[Tuple[Path, float]], audio: bool = False):
         self.clips = clips
+        self.audio = audio
         self.offsets = []
         total = 0.0
         for _, duration in clips:
@@ -190,7 +204,8 @@ class VideoSource:
         infos = [probe(ffmpeg, v) for v in videos]
         for video, info, in zip(videos, infos):
             log(f"Clip {video.name}: {hms(info['duration'])} ({info['width']}x{info['height']})")
-        source = VideoSource([(v, i["duration"]) for v, i in zip(videos, infos)])
+        source = VideoSource([(v, i["duration"]) for v, i in zip(videos, infos)],
+                             audio=all(i["audio"] for i in infos))
         return source, Dimension(infos[0]["width"], infos[0]["height"])
 
     def locate(self, t: float) -> Tuple[Path, float]:
@@ -216,19 +231,26 @@ class VideoSource:
         return ["-ss", f"{local:.3f}", "-i", str(path)]
 
     def clip_inputs(self, start: float, length: float) -> Tuple[List[str], int, str]:
-        """ -> (ffmpeg input args, number of inputs, filter producing [src]) """
+        """ -> (ffmpeg input args, number of inputs, filter producing [src] and, with audio, [srca]) """
         segments = self.segments(start, length)
         args = []
         for path, local, duration in segments:
             args += ["-ss", f"{local:.3f}", "-t", f"{duration:.3f}", "-i", str(path)]
         n = len(segments)
         if n == 1:
-            return args, 1, "[0:v:0]null[src]"
+            graph = "[0:v:0]null[src]"
+            if self.audio:
+                graph += ";[0:a:0]anull[srca]"
+            return args, 1, graph
+        if self.audio:
+            joined = "".join(f"[{i}:v:0][{i}:a:0]" for i in range(n))
+            return args, n, f"{joined}concat=n={n}:v=1:a=1[src][srca]"
         joined = "".join(f"[{i}:v:0]" for i in range(n))
         return args, n, f"{joined}concat=n={n}:v=1:a=0[src]"
 
 
 H264 = ["-c:v", "libx264", "-preset", "veryfast", "-crf", "18", "-pix_fmt", "yuv420p", "-write_tmcd", "0"]
+AAC = ["-c:a", "aac", "-b:a", "192k"]
 PRORES_4444 = ["-c:v", "prores_ks", "-profile:v", "4444", "-pix_fmt", "yuva444p10le", "-write_tmcd", "0"]
 
 
@@ -272,13 +294,18 @@ class FFMPEGSnapshotWriter:
         inputs, n, src_filter = self.source.clip_inputs(self.start, self.length)
         graph = (f"{src_filter};[src]split=2[s1][s2];"
                  f"[s1][{n}:v]overlay=eof_action=pass[comp]")
+        audio1, audio2 = [], []
+        if self.source.audio:
+            graph += ";[srca]asplit=2[a1][a2]"
+            audio1 = ["-map", "[a1]", *AAC]
+            audio2 = ["-map", "[a2]", *AAC]
         cmd = [
             str(self.ffmpeg._path()), "-hide_banner", "-loglevel", "error", "-y",
             *inputs,
             "-i", str(self.out / "overlay.mov"),
             "-filter_complex", graph,
-            "-map", "[comp]", *H264, str(self.out / "composite.mp4"),
-            "-map", "[s2]", *H264, str(self.out / "source.mp4"),
+            "-map", "[comp]", *H264, *audio1, str(self.out / "composite.mp4"),
+            "-map", "[s2]", *H264, *audio2, str(self.out / "source.mp4"),
         ]
         log("Combining source video and overlay...")
         self.log_file.flush()
@@ -395,7 +422,7 @@ if __name__ == "__main__":
             f"(difference {overlay_s - duration_s:+.1f}s)")
     elif inputpath is not None:
         duration_s = loaded.video_duration.millis() / 1000.0
-        source = VideoSource([(inputpath, duration_s)])
+        source = VideoSource([(inputpath, duration_s)], audio=has_audio(ffmpeg_exe, inputpath))
     else:
         source = None
         duration_s = loaded.video_duration.millis() / 1000.0

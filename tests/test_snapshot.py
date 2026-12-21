@@ -46,8 +46,8 @@ def test_start_is_clamped_into_video_and_on_overlay_grid():
 
 # --- gopro-snapshot.py VideoSource (clips back-to-back) ------------------------
 
-def video_source():
-    return snapshot.VideoSource([(Path("a.mp4"), 100.0), (Path("b.mp4"), 50.0), (Path("c.mp4"), 20.0)])
+def video_source(audio=False):
+    return snapshot.VideoSource([(Path("a.mp4"), 100.0), (Path("b.mp4"), 50.0), (Path("c.mp4"), 20.0)], audio=audio)
 
 
 def test_video_source_duration_and_locate():
@@ -159,3 +159,11 @@ def test_retime_csv_refuses_different_clips(tmp_path, monkeypatch):
     monkeypatch.setattr(sys, "argv", ["retime_csv.py", str(old_gpx), str(new_gpx), str(in_csv), str(tmp_path / "o.csv")])
     with pytest.raises(SystemExit):
         retime_csv.main()
+
+
+def test_video_source_with_audio():
+    inputs, n, graph = video_source(audio=True).clip_inputs(110, 30)
+    assert graph == "[0:v:0]null[src];[0:a:0]anull[srca]"
+
+    inputs, n, graph = video_source(audio=True).clip_inputs(90, 30)
+    assert graph == "[0:v:0][0:a:0][1:v:0][1:a:0]concat=n=2:v=1:a=1[src][srca]"

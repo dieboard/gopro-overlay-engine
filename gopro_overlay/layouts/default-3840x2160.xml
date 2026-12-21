@@ -14,10 +14,10 @@
         <component type="metric" x="0" y="232" metric="state" prefix="State: " size="48" align="left" cache="False" rgb="255,255,255,190" outline="0,0,0,150"/>
     </composite>
 
-    <!-- Bottom right: speed - a bit larger than the location text -->
-    <composite x="3816" y="2006" name="big_mph">
-        <component type="metric_unit" x="0" y="0" metric="speed" units="speed" size="28" align="right" rgb="255,255,255,190" outline="0,0,0,150">{:~c}</component>
-        <component type="metric" x="0" y="30" metric="speed" units="speed" dp="0" size="72" align="right" rgb="255,255,255,190" outline="0,0,0,150"/>
+    <!-- Top left, next to the date/time: speed -->
+    <composite x="300" y="30" name="big_mph">
+        <component type="metric_unit" x="0" y="0" metric="speed" units="speed" size="24" align="left" rgb="255,255,255,190" outline="0,0,0,150">{:~c}</component>
+        <component type="metric" x="0" y="22" metric="speed" units="speed" dp="0" size="64" align="left" rgb="255,255,255,190" outline="0,0,0,150"/>
     </composite>
 
     <!-- Turned off for now: GPS info (lock icon + lat/lon) - remove the comment markers to show again

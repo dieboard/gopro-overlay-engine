@@ -47,6 +47,6 @@ class TestProfiles:
             "-profile:v", "main",
             "-spatial-aq", "true",
             "-movflags", "faststart",
-            "-r", "60"
+            "-r", "60000/1001"
         ]
-        assert profile.filter_complex == "[0:v]scale_cuda=format=yuv420p[mp4_stream];[1:v]format=yuva420p,hwupload[overlay_stream];[mp4_stream][overlay_stream]overlay_cuda"
+        assert profile.filter_complex == "[0:v]scale_cuda=format=yuv420p[mp4_stream];[1:v]format=yuva444p,hwupload[overlay_stream];[mp4_stream][overlay_stream]overlay_cuda"

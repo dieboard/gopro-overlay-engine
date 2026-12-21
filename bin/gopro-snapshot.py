@@ -228,36 +228,30 @@ class VideoSource:
         return args, n, f"{joined}concat=n={n}:v=1:a=0[src]"
 
 
+H264 = ["-c:v", "libx264", "-preset", "veryfast", "-crf", "18", "-pix_fmt", "yuv420p", "-write_tmcd", "0"]
+PRORES_4444 = ["-c:v", "prores_ks", "-profile:v", "4444", "-pix_fmt", "yuva444p10le", "-write_tmcd", "0"]
+
+
 class FFMPEGSnapshotWriter:
-    """ One ffmpeg process that writes composite.mp4, overlay.mov and source.mp4 for one snapshot """
+    """
+    Writes the overlay frames to overlay.mov, then (when there is a source video) combines source + overlay.mov
+    into composite.mp4 and source.mp4.
+
+    Two separate steps on purpose: feeding raw 4K overlay frames into the same ffmpeg that decodes the 4K source
+    makes ffmpeg queue the (faster) overlay frames in memory until it runs out.
+    """
 
     def __init__(self, ffmpeg: FFMPEG, source: Optional[VideoSource], start: float, length: float, size, out: Path):
-        overlay_input = [
-            "-f", "rawvideo", "-framerate", str(OVERLAY_FPS), "-s", f"{size.x}x{size.y}", "-pix_fmt", "rgba", "-i", "-"
+        self.ffmpeg = ffmpeg
+        self.source = source
+        self.start = start
+        self.length = length
+        self.out = out
+        cmd = [
+            str(ffmpeg._path()), "-hide_banner", "-loglevel", "error", "-y",
+            "-f", "rawvideo", "-framerate", str(OVERLAY_FPS), "-s", f"{size.x}x{size.y}", "-pix_fmt", "rgba", "-i", "-",
+            *PRORES_4444, str(out / "overlay.mov"),
         ]
-        h264 = ["-c:v", "libx264", "-preset", "veryfast", "-crf", "18", "-pix_fmt", "yuv420p", "-write_tmcd", "0"]
-        prores = ["-c:v", "prores_ks", "-profile:v", "4444", "-pix_fmt", "yuva444p10le", "-write_tmcd", "0"]
-
-        if source is not None:
-            inputs, n, src_filter = source.clip_inputs(start, length)
-            graph = (f"{src_filter};[src]split=2[s1][s2];"
-                     f"[{n}:v]split=2[ova][ovb];"
-                     f"[s1][ova]overlay=eof_action=pass[comp]")
-            cmd = [
-                str(ffmpeg._path()), "-hide_banner", "-loglevel", "error", "-y",
-                *inputs,
-                *overlay_input,
-                "-filter_complex", graph,
-                "-map", "[comp]", *h264, str(out / "composite.mp4"),
-                "-map", "[ovb]", *prores, str(out / "overlay.mov"),
-                "-map", "[s2]", *h264, str(out / "source.mp4"),
-            ]
-        else:
-            cmd = [
-                str(ffmpeg._path()), "-hide_banner", "-loglevel", "error", "-y",
-                *overlay_input, *prores, str(out / "overlay.mov"),
-            ]
-
         self.log_file = open(out / "ffmpeg.log", "w")
         self.process = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=self.log_file)
 
@@ -267,10 +261,28 @@ class FFMPEGSnapshotWriter:
     def close(self):
         self.process.stdin.close()
         code = self.process.wait()
+        if code == 0 and self.source is not None:
+            code = self._compose()
         self.log_file.close()
         if code != 0:
             log(f"ffmpeg exited with status {code} - see {self.log_file.name}")
         return code
+
+    def _compose(self):
+        inputs, n, src_filter = self.source.clip_inputs(self.start, self.length)
+        graph = (f"{src_filter};[src]split=2[s1][s2];"
+                 f"[s1][{n}:v]overlay=eof_action=pass[comp]")
+        cmd = [
+            str(self.ffmpeg._path()), "-hide_banner", "-loglevel", "error", "-y",
+            *inputs,
+            "-i", str(self.out / "overlay.mov"),
+            "-filter_complex", graph,
+            "-map", "[comp]", *H264, str(self.out / "composite.mp4"),
+            "-map", "[s2]", *H264, str(self.out / "source.mp4"),
+        ]
+        log("Combining source video and overlay...")
+        self.log_file.flush()
+        return subprocess.run(cmd, stdout=subprocess.DEVNULL, stderr=self.log_file).returncode
 
 
 def extract_frame(ffmpeg: FFMPEG, source: VideoSource, at: float, dest: Path) -> bool:

@@ -108,3 +108,25 @@ py Bin/gopro-to-csv.py --street-state-only --simple-output your_overlay.mov outp
 
 ```
 
+
+
+### Merging clips (GPX + location CSV)
+
+Convert every clip to GPX, merge them in video order, and geocode the merged GPX:
+
+```sh
+py bin/gopro-to-gpx.py ride0134.MP4 ride0134.gpx      # per clip
+py dockerGeoReverse/merge_gpx.py ride0134.gpx ride0135.gpx ride0137.gpx -o ride.gpx
+```
+
+`merge_gpx.py` places every clip at the exact moment its video starts in the joined video, using the
+duration of the `.MP4` next to each GPX (needs `ffprobe`). Older versions added a 1s gap per clip, which made
+the overlay run ~1s late per clip boundary.
+
+Already have a CSV from an older merged GPX? Re-time it instead of running Photon again:
+
+```sh
+py dockerGeoReverse/retime_csv.py ride_old.gpx ride.gpx ride_old.csv ride.csv
+```
+
+Check the sync with `gopro-snapshot.py` (see docs/bin) before rendering the full overlay.

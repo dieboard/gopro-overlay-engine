@@ -27,6 +27,9 @@ Examples:
 
     # only the stills, no video clips (much faster)
     gopro-snapshot.py ride.mp4 snapshots --no-video
+
+    # clips that are not joined yet: overlay from the merged GPX/CSV, video from the clips back-to-back
+    gopro-snapshot.py --use-gpx-only --gpx ride.gpx --csv ride.csv snapshots --videos ride0134.MP4 ride0135.MP4
 """
 import argparse
 import csv
@@ -43,6 +46,7 @@ from PIL import Image
 
 from gopro_overlay.arguments import gopro_dashboard_arguments
 from gopro_overlay.config import Config
+from gopro_overlay.dimensions import Dimension
 from gopro_overlay.dashboard_pipeline import load_timeseries, process_timeseries, privacy_zone_from_args, \
     unit_converters_from_args, create_desired_layout
 from gopro_overlay.ffmpeg import FFMPEG
@@ -50,6 +54,7 @@ from gopro_overlay.ffmpeg_gopro import FFMPEGGoPro
 from gopro_overlay.font import load_font
 from gopro_overlay.geo import MapRenderer, api_key_finder, MapStyler
 from gopro_overlay.layout import Overlay
+from gopro_overlay.layout_xml import metric_accessor_from
 from gopro_overlay.log import log, fatal
 from gopro_overlay.timeunits import timeunits
 
@@ -68,6 +73,8 @@ def snapshot_arguments(argv) -> Tuple[argparse.Namespace, List[str]]:
                         help="Write overlay/frame/composite PNGs every N seconds (0 = no stills)")
     parser.add_argument("--no-video", action="store_true",
                         help="Only write stills + data, skip composite/overlay/source clips")
+    parser.add_argument("--videos", nargs="+", type=Path, default=None,
+                        help="Use these clips, joined back-to-back, as the video (with --use-gpx-only and no INPUT)")
     parser.add_argument("--snapshot-help", action="store_true", help="Show snapshot options")
 
     snap, rest = parser.parse_known_args(argv)
@@ -137,9 +144,10 @@ def data_row(video_time: float, entry, args) -> dict:
         "gps_time": entry.dt.isoformat() if entry.dt else "",
         "lat": round(point.lat, 6) if point else "",
         "lon": round(point.lon, 6) if point else "",
-        f"speed_{args.units_speed}": magnitude(entry.speed, args.units_speed),
-        f"alt_{args.units_altitude}": magnitude(entry.alt, args.units_altitude),
-        f"odo_{args.units_distance}": magnitude(entry.odo, args.units_distance),
+        # same accessors as the layout widgets use
+        f"speed_{args.units_speed}": magnitude(metric_accessor_from("speed")(entry), args.units_speed),
+        f"alt_{args.units_altitude}": magnitude(metric_accessor_from("alt")(entry), args.units_altitude),
+        f"odo_{args.units_distance}": magnitude(metric_accessor_from("odo")(entry), args.units_distance),
         "gpsfix": entry.gpsfix if entry.gpsfix is not None else "",
     }
     for field in LOCATION_FIELDS:
@@ -148,25 +156,101 @@ def data_row(video_time: float, entry, args) -> dict:
     return row
 
 
+def probe(ffmpeg: FFMPEG, video: Path) -> dict:
+    out = subprocess.run(
+        [str(ffmpeg.ffprobe()._path()), "-v", "error", "-select_streams", "v:0",
+         "-show_entries", "format=duration:stream=width,height", "-of", "json", str(video)],
+        capture_output=True, text=True, check=True
+    ).stdout
+    info = json.loads(out)
+    return {
+        "duration": float(info["format"]["duration"]),
+        "width": int(info["streams"][0]["width"]),
+        "height": int(info["streams"][0]["height"]),
+    }
+
+
+class VideoSource:
+    """
+    One video, or several clips played back-to-back. Seeks directly inside the right clip
+    (fast, frame accurate) instead of decoding everything from the start of the joined video.
+    """
+
+    def __init__(self, clips: List[Tuple[Path, float]]):
+        self.clips = clips
+        self.offsets = []
+        total = 0.0
+        for _, duration in clips:
+            self.offsets.append(total)
+            total += duration
+        self.duration = total
+
+    @staticmethod
+    def from_videos(ffmpeg: FFMPEG, videos: List[Path]) -> Tuple['VideoSource', Dimension]:
+        infos = [probe(ffmpeg, v) for v in videos]
+        for video, info, in zip(videos, infos):
+            log(f"Clip {video.name}: {hms(info['duration'])} ({info['width']}x{info['height']})")
+        source = VideoSource([(v, i["duration"]) for v, i in zip(videos, infos)])
+        return source, Dimension(infos[0]["width"], infos[0]["height"])
+
+    def locate(self, t: float) -> Tuple[Path, float]:
+        for (path, duration), offset in zip(self.clips, self.offsets):
+            if t < offset + duration:
+                return path, max(0.0, t - offset)
+        path, duration = self.clips[-1]
+        return path, duration
+
+    def segments(self, start: float, length: float) -> List[Tuple[Path, float, float]]:
+        """ -> [(clip, local start, duration)] covering start..start+length """
+        result = []
+        end = start + length
+        for (path, duration), offset in zip(self.clips, self.offsets):
+            seg_start = max(start, offset)
+            seg_end = min(end, offset + duration)
+            if seg_end - seg_start > 0.001:
+                result.append((path, seg_start - offset, seg_end - seg_start))
+        return result
+
+    def frame_input(self, t: float) -> List[str]:
+        path, local = self.locate(t)
+        return ["-ss", f"{local:.3f}", "-i", str(path)]
+
+    def clip_inputs(self, start: float, length: float) -> Tuple[List[str], int, str]:
+        """ -> (ffmpeg input args, number of inputs, filter producing [src]) """
+        segments = self.segments(start, length)
+        args = []
+        for path, local, duration in segments:
+            args += ["-ss", f"{local:.3f}", "-t", f"{duration:.3f}", "-i", str(path)]
+        n = len(segments)
+        if n == 1:
+            return args, 1, "[0:v:0]null[src]"
+        joined = "".join(f"[{i}:v:0]" for i in range(n))
+        return args, n, f"{joined}concat=n={n}:v=1:a=0[src]"
+
+
 class FFMPEGSnapshotWriter:
     """ One ffmpeg process that writes composite.mp4, overlay.mov and source.mp4 for one snapshot """
 
-    def __init__(self, ffmpeg: FFMPEG, inputpath: Optional[Path], start: float, length: float, size, out: Path):
+    def __init__(self, ffmpeg: FFMPEG, source: Optional[VideoSource], start: float, length: float, size, out: Path):
         overlay_input = [
             "-f", "rawvideo", "-framerate", str(OVERLAY_FPS), "-s", f"{size.x}x{size.y}", "-pix_fmt", "rgba", "-i", "-"
         ]
         h264 = ["-c:v", "libx264", "-preset", "veryfast", "-crf", "18", "-pix_fmt", "yuv420p", "-write_tmcd", "0"]
         prores = ["-c:v", "prores_ks", "-profile:v", "4444", "-pix_fmt", "yuva444p10le", "-write_tmcd", "0"]
 
-        if inputpath is not None:
+        if source is not None:
+            inputs, n, src_filter = source.clip_inputs(start, length)
+            graph = (f"{src_filter};[src]split=2[s1][s2];"
+                     f"[{n}:v]split=2[ova][ovb];"
+                     f"[s1][ova]overlay=eof_action=pass[comp]")
             cmd = [
                 str(ffmpeg._path()), "-hide_banner", "-loglevel", "error", "-y",
-                "-ss", f"{start:.3f}", "-t", f"{length:.3f}", "-i", str(inputpath),
+                *inputs,
                 *overlay_input,
-                "-filter_complex", "[1:v]split=2[ova][ovb];[0:v:0][ova]overlay=eof_action=pass[comp]",
+                "-filter_complex", graph,
                 "-map", "[comp]", *h264, str(out / "composite.mp4"),
                 "-map", "[ovb]", *prores, str(out / "overlay.mov"),
-                "-map", "0:v:0", *h264, str(out / "source.mp4"),
+                "-map", "[s2]", *h264, str(out / "source.mp4"),
             ]
         else:
             cmd = [
@@ -189,10 +273,10 @@ class FFMPEGSnapshotWriter:
         return code
 
 
-def extract_frame(ffmpeg: FFMPEG, inputpath: Path, at: float, dest: Path) -> bool:
+def extract_frame(ffmpeg: FFMPEG, source: VideoSource, at: float, dest: Path) -> bool:
     cmd = [
         str(ffmpeg._path()), "-hide_banner", "-loglevel", "error", "-y",
-        "-ss", f"{at:.3f}", "-i", str(inputpath), "-map", "0:v:0", "-frames:v", "1", str(dest)
+        *source.frame_input(at), "-map", "0:v:0", "-frames:v", "1", str(dest)
     ]
     result = subprocess.run(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
     if result.returncode != 0 or not dest.exists():
@@ -284,21 +368,37 @@ if __name__ == "__main__":
     dimensions = loaded.dimensions
     inputpath = loaded.inputpath
 
+    root: Path = args.output
+    root.mkdir(parents=True, exist_ok=True)
+
+    if snap_args.videos:
+        if inputpath is not None or not args.use_gpx_only:
+            fatal("--videos only works with --use-gpx-only and without an INPUT video")
+        source, video_size = VideoSource.from_videos(ffmpeg_exe, snap_args.videos)
+        duration_s = source.duration
+        if dimensions is None:
+            dimensions = video_size
+        overlay_s = frame_meta.duration().millis() / 1000.0
+        log(f"Joined clips: {hms(duration_s)} - overlay data covers {hms(overlay_s)} "
+            f"(difference {overlay_s - duration_s:+.1f}s)")
+    elif inputpath is not None:
+        duration_s = loaded.video_duration.millis() / 1000.0
+        source = VideoSource([(inputpath, duration_s)])
+    else:
+        source = None
+        duration_s = loaded.video_duration.millis() / 1000.0
+
     if dimensions is None:
         fatal("Unable to determine overlay size - use --overlay-size")
 
     log(f"Timeseries has {len(frame_meta)} data points - processing...")
     process_timeseries(frame_meta, loaded.packets_per_second)
 
-    duration_s = loaded.video_duration.millis() / 1000.0
     length = min(snap_args.length, duration_s)
     timelapse_correction = frame_meta.duration() / loaded.video_duration
     step = timeunits(seconds=0.1 * timelapse_correction)  # identical to gopro-dashboard.py
 
     log(f"Video duration {hms(duration_s)} - Timelapse Factor = {timelapse_correction:.3f}")
-
-    root: Path = args.output
-    root.mkdir(parents=True, exist_ok=True)
 
     positions = parse_positions(snap_args.at, duration_s)
     want_video = not snap_args.no_video
@@ -343,7 +443,7 @@ if __name__ == "__main__":
             log(f"[{index}/{len(positions)}] {label}: video {hms(start)} -> {hms(start + length)} "
                 f"({n_frames} overlay frames, {len(still_frames)} stills)")
 
-            writer = FFMPEGSnapshotWriter(ffmpeg_exe, inputpath, start, length, dimensions, out) if want_video else None
+            writer = FFMPEGSnapshotWriter(ffmpeg_exe, source, start, length, dimensions, out) if want_video else None
 
             rows = []
             stills = []
@@ -367,10 +467,10 @@ if __name__ == "__main__":
                 if writer:
                     writer.close()
 
-            if inputpath is not None:
+            if source is not None:
                 for still, image in stills:
                     frame = still["overlay"].with_name(still["overlay"].name.replace("_overlay", "_frame"))
-                    if extract_frame(ffmpeg_exe, inputpath, still["time"], frame):
+                    if extract_frame(ffmpeg_exe, source, still["time"], frame):
                         still["frame"] = frame
                         still["composite"] = frame.with_name(frame.name.replace("_frame", "_composite"))
                         composite(frame, image, still["composite"])

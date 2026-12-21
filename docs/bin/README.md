@@ -321,6 +321,7 @@ and make the output a directory), plus:
 | `--length` | `30` | Length of each snapshot in seconds |
 | `--stills-every` | `5` | Write PNG stills every N seconds (`0` = none) |
 | `--no-video` | | Only stills + data, no clips (much faster) |
+| `--videos A.MP4 B.MP4 ...` | | Clips that are not joined yet: used back-to-back as the video (with `--use-gpx-only`, no INPUT) |
 
 ```shell
 gopro-snapshot.py --use-gpx-only --gpx ride.gpx --csv ride.csv --units-speed kph --profile nnvgpu ride.MP4 snapshots
@@ -336,6 +337,14 @@ Output per position (`snapshots/01_5pct/`, `02_35pct/`, ...):
 - `data.csv` - the values behind every overlay frame (10 per second): GPS time, lat/lon, speed, street, city...
 
 `snapshots/index.html` shows all stills with their data side by side.
+
+Checking a merged GPX/CSV before joining the (huge) videos:
+
+```shell
+gopro-snapshot.py --use-gpx-only --gpx ride.gpx --csv ride.csv --overlay-size 3840x2160 --units-speed kph snapshots --videos ride0134.MP4 ride0135.MP4 ride0137.MP4
+```
+
+Tip: also put a snapshot just after each clip boundary (e.g. `--at 5,35,60,85,55:03`) - that is where merged data drifts first.
 
 The stills are taken on the same 0.1s grid that `gopro-dashboard.py` uses, so a still matches the frame at that
 time in the full render. The snapshot clips are always encoded on the CPU (libx264/ProRes); `--profile` is ignored

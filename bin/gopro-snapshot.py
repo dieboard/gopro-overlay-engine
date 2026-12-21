@@ -324,8 +324,8 @@ Compare street/speed in the image with what you see in the video. Click an image
         for still in snap["stills"]:
             image = still.get("composite") or still["overlay"]
             rows = "".join(
-                f"<tr><td>{html.escape(k)}</td><td>{html.escape(str(v))}</td></tr>"
-                for k, v in still["data"].items() if v != ""
+                f"<tr><td>{html.escape(k)}</td><td>{html.escape(str(v)) if v != '' else '—'}</td></tr>"
+                for k, v in still["data"].items() if v != "" or k in LOCATION_FIELDS
             )
             others = " · ".join(
                 f'<a href="{rel(still[k])}">{k}</a>' for k in ["frame", "overlay", "composite"] if still.get(k)

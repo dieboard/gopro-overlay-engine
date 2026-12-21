@@ -95,7 +95,7 @@ class Text(Widget):
             font=self.font,
             fill=self.fill,
             stroke_width=self.stroke_width,
-            stroke_fill=(0, 0, 0)
+            stroke_fill=self.stroke
         )
 
 

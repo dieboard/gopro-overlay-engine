@@ -410,14 +410,27 @@ class Widgets:
         return self.font(iattrib(element, name, d=d, r=range(1, 2000)))
 
     @allow_attributes(
-        {"x", "y", "metric", "size", "format", "dp", "units", "align", "cache", "rgb", "outline", "outline_width"})
+        {"x", "y", "metric", "size", "format", "dp", "units", "align", "cache", "rgb", "outline", "outline_width",
+         "prefix", "hide_empty"})
     def create_metric(self, element, entry, **kwargs) -> Widget:
         metric_name = attrib(element, "metric")
 
         if metric_name in ["street", "locality", "district", "city", "state"]:
+            # prefix: label drawn in front of the value, e.g. prefix="District: "
+            # hide_empty: draw nothing at all (not even the prefix) when there is no value
+            prefix = attrib(element, "prefix", d="")
+            hide_empty = battrib(element, "hide_empty", d=False)
+            accessor = metric_accessor_from(metric_name)
+
+            def location_text():
+                value = str(accessor(entry()) or "")
+                if not value and hide_empty:
+                    return ""
+                return prefix + value
+
             return text(
                 at=at(element),
-                value=lambda: str(metric_accessor_from(metric_name)(entry()) or ""),
+                value=location_text,
                 font=self._font(element, "size", d=16),
                 align=attrib(element, "align", d="left"),
                 cache=battrib(element, "cache", d=True),
@@ -500,9 +513,12 @@ class Widgets:
             stroke_width=iattrib(element, "outline_width", d=2),
         )
 
-    @allow_attributes({"x", "y", "size", "zoom", "corner_radius", "opacity", "rotate"})
+    @allow_attributes({"x", "y", "size", "zoom", "corner_radius", "opacity", "rotate", "outline", "feather"})
     def create_moving_map(self, element: ET.Element, entry, **kwargs) -> Widget:
+        outline = attrib(element, "outline", d=None)
         return moving_map(
+            outline=None if outline == "none" else rgbattr(element, "outline", d=(0, 0, 0)),
+            feather=iattrib(element, "feather", d=0),
             at=at(element),
             entry=entry,
             size=iattrib(element, "size", d=256),

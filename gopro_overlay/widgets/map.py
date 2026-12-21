@@ -2,7 +2,7 @@ import math
 from typing import Callable
 
 import geotiler
-from PIL import ImageDraw, Image
+from PIL import ImageDraw, Image, ImageFilter
 
 from gopro_overlay.dimensions import Dimension
 from gopro_overlay.framemeta import FrameMeta
@@ -44,35 +44,57 @@ class PerceptibleMovementCheck:
 
 class MaybeRoundedBorder:
 
-    def __init__(self, size, corner_radius, opacity):
+    def __init__(self, size, corner_radius, opacity, outline=(0, 0, 0), feather=0):
         self.opacity = opacity
         self.corner_radius = corner_radius
         self.size = size
+        self.outline = outline
+        self.feather = feather
         self.mask = None
 
     def rounded(self, image):
 
         draw = ImageDraw.Draw(image)
 
-        if self.corner_radius:
+        if self.feather:
+            # soft edge that fades into the video, instead of a hard border
+            if self.mask is None:
+                self.mask = self.generate_feathered_mask()
+            image.putalpha(self.mask)
+            if self.outline is not None:
+                draw.rounded_rectangle((0, 0) + (self.size - 1, self.size - 1),
+                                       radius=self.corner_radius or 0, outline=self.outline)
+        elif self.corner_radius:
             if self.mask is None:
                 self.mask = self.generate_mask()
 
             image.putalpha(self.mask)
 
-            draw.rounded_rectangle(
-                (0, 0) + (self.size - 1, self.size - 1),
-                radius=self.corner_radius,
-                outline=(0, 0, 0)
-            )
+            if self.outline is not None:
+                draw.rounded_rectangle(
+                    (0, 0) + (self.size - 1, self.size - 1),
+                    radius=self.corner_radius,
+                    outline=self.outline
+                )
         else:
-            draw.line(
-                (0, 0, 0, self.size - 1, self.size - 1, self.size - 1, self.size - 1, 0, 0, 0),
-                fill=(0, 0, 0)
-            )
+            if self.outline is not None:
+                draw.line(
+                    (0, 0, 0, self.size - 1, self.size - 1, self.size - 1, self.size - 1, 0, 0, 0),
+                    fill=self.outline
+                )
             image.putalpha(int(255 * self.opacity))
 
         return image
+
+    def generate_feathered_mask(self):
+        inset = self.feather
+        mask = Image.new('L', (self.size, self.size), 0)
+        ImageDraw.Draw(mask).rounded_rectangle(
+            (inset, inset, self.size - 1 - inset, self.size - 1 - inset),
+            radius=max(self.corner_radius or 0, inset),
+            fill=int(self.opacity * 255)
+        )
+        return mask.filter(ImageFilter.GaussianBlur(inset / 2))
 
     def generate_mask(self):
         mask = Image.new('L', (self.size, self.size), 0)
@@ -145,7 +167,8 @@ def draw_marker(draw, position, size, fill=None):
 
 class MovingMap(Widget):
     def __init__(self, at, location, azimuth, renderer,
-                 rotate=True, size=256, zoom=17, corner_radius=None, opacity=0.7, always_redraw=False):
+                 rotate=True, size=256, zoom=17, corner_radius=None, opacity=0.7, always_redraw=False,
+                 outline=(0, 0, 0), feather=0):
         self.at = at
         self.rotate = rotate
         self.azimuth = azimuth
@@ -164,7 +187,8 @@ class MovingMap(Widget):
             self.half_width_height + (self.size / 2)
         )
         self.perceptible = PerceptibleMovementCheck(always_redraw)
-        self.border = MaybeRoundedBorder(size=size, corner_radius=corner_radius, opacity=opacity)
+        self.border = MaybeRoundedBorder(size=size, corner_radius=corner_radius, opacity=opacity,
+                                         outline=outline, feather=feather)
         self.cached = None
 
     def _redraw(self, map):

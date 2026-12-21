@@ -307,6 +307,40 @@ venv/bin/gopro-dashboard.py --video-time-end file-modified --use-gpx-only --gpx 
 ```
 
 
+## Sync-check snapshots (gopro-snapshot.py)
+
+Rendering a full ride takes a long time. `gopro-snapshot.py` renders only a few short pieces, so you can check
+that speed, map position and street names line up with the video before starting the full render.
+
+It takes **exactly the same options as `gopro-dashboard.py`** (copy your render command, swap the script name,
+and make the output a directory), plus:
+
+| Option | Default | Meaning |
+|---|---|---|
+| `--at` | `5,35,60,85` | Positions: percentage (`35` / `35%`), seconds (`83.5s`) or time (`1:23`, `1:02:03`) |
+| `--length` | `30` | Length of each snapshot in seconds |
+| `--stills-every` | `5` | Write PNG stills every N seconds (`0` = none) |
+| `--no-video` | | Only stills + data, no clips (much faster) |
+
+```shell
+gopro-snapshot.py --use-gpx-only --gpx ride.gpx --csv ride.csv --units-speed kph --profile nnvgpu ride.MP4 snapshots
+```
+
+Output per position (`snapshots/01_5pct/`, `02_35pct/`, ...):
+
+- `composite.mp4` - the source clip with the overlay burned in, as the real render does it
+- `source.mp4` + `overlay.mov` - the same piece without overlay, and the transparent overlay (ProRes 4444) to
+  stack in a video editor
+- `stills/tNNNNN.N_frame.png`, `_overlay.png`, `_composite.png` - source frame and overlay frame for exactly
+  the same video time, and the two combined
+- `data.csv` - the values behind every overlay frame (10 per second): GPS time, lat/lon, speed, street, city...
+
+`snapshots/index.html` shows all stills with their data side by side.
+
+The stills are taken on the same 0.1s grid that `gopro-dashboard.py` uses, so a still matches the frame at that
+time in the full render. The snapshot clips are always encoded on the CPU (libx264/ProRes); `--profile` is ignored
+for them.
+
 ## GPU Learnings
 
 ### nvidia cuvidCreateDecoder failed

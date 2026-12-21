@@ -62,6 +62,7 @@ setup(
         "bin/gopro-join.py",
         "bin/gopro-layout.py",
         "bin/gopro-rename.py",
+        "bin/gopro-snapshot.py",
         "bin/gopro-to-csv.py",
         "bin/gopro-to-gpx.py",
         "bin/gopro-debug.py",

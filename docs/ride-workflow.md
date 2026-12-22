@@ -18,7 +18,7 @@ Op ware grootte (4K) – linksboven tijd en snelheid, linksonder de locatie, rec
 | 3 | Straatnamen opzoeken (offline, Photon) | `run_process.bat` | ~10–30 min |
 | 4 | Controleren of alles synchroon loopt | `gopro-snapshot.py` | paar minuten |
 | 5 | Volledige video renderen | `gopro-render.py` | ~2 uur (≈ realtime) |
-| 6 | Uploaden naar YouTube | | |
+| 6 | Uploaden naar YouTube + beschrijving maken | `list-unique-locations.py` | seconden |
 
 De clips hoeven **niet** eerst samengevoegd te worden: stap 5 plakt ze zelf aan elkaar.
 
@@ -124,6 +124,33 @@ overgeslagen. Andere instellingen (layout, profiel, data) weigert hij, zodat je 
 Upload `ride-overlay.mp4` direct. Het `youtube-4k`-profiel volgt
 [YouTube's aanbevolen uploadinstellingen](https://support.google.com/youtube/answer/1722171) voor 2160p 60fps.
 YouTube maakt de 4K-versie pas enkele uren na de upload beschikbaar; eerst verschijnen lagere resoluties.
+
+### Beschrijving: plaatsen, buurten, straten en hoofdstukken
+
+```shell
+py REPO/list-unique-locations.py ride.csv --chapters -o beschrijving.txt
+```
+
+`beschrijving.txt` bevat, klaar om te plakken:
+
+- **hoofdstukken**: een tijdstempel per buurt waar je minstens 30 seconden bent (`--min-chapter 60` voor
+  minder hoofdstukken). YouTube maakt daar automatisch hoofdstukken van in de tijdbalk.
+- alle **steden, wijken, buurten en straten**, in de volgorde van de rit (`--sort` voor alfabetisch)
+
+Een YouTube-beschrijving mag maximaal 5000 tekens zijn. Te lang? Laat de straten weg met `--no-streets`.
+
+```text
+Chapters:
+0:00 Regenboogbuurt, Almere
+1:59 Eilandenbuurt, Almere
+...
+40:26 Flevopoort 3, Lelystad
+...
+
+Streets:
+- Prismastraat
+- ...
+```
 
 ## Opties
 

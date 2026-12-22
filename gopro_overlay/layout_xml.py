@@ -272,6 +272,11 @@ def at(el) -> Coordinate:
 
 def metric_accessor_from(name: str) -> Callable[[Entry], Optional[pint.Quantity]]:
     accessors = {
+        "street": lambda e: getattr(e, "street", None),
+        "locality": lambda e: getattr(e, "locality", None),
+        "district": lambda e: getattr(e, "district", None),
+        "city": lambda e: getattr(e, "city", None),
+        "state": lambda e: getattr(e, "state", None),
         "hr": lambda e: e.hr,
         "cadence": lambda e: e.cad,
         "power": lambda e: e.power,
@@ -405,15 +410,77 @@ class Widgets:
         return self.font(iattrib(element, name, d=d, r=range(1, 2000)))
 
     @allow_attributes(
-        {"x", "y", "metric", "size", "format", "dp", "units", "align", "cache", "rgb", "outline", "outline_width"})
+        {"x", "y", "metric", "size", "format", "dp", "units", "align", "cache", "rgb", "outline", "outline_width",
+         "prefix", "hide_empty", "prefix_rgb", "prefix_outline"})
     def create_metric(self, element, entry, **kwargs) -> Widget:
+        metric_name = attrib(element, "metric")
+
+        if metric_name in ["street", "locality", "district", "city", "state"]:
+            # prefix: label drawn in front of the value, e.g. prefix="District: "
+            # hide_empty: draw nothing at all (not even the prefix) when there is no value
+            prefix = attrib(element, "prefix", d="")
+            hide_empty = battrib(element, "hide_empty", d=False)
+            accessor = metric_accessor_from(metric_name)
+
+            def value_text():
+                return str(accessor(entry()) or "")
+
+            def location_text():
+                value = value_text()
+                if not value and hide_empty:
+                    return ""
+                return prefix + value
+
+            font = self._font(element, "size", d=16)
+            align = attrib(element, "align", d="left")
+            cache = battrib(element, "cache", d=True)
+            fill = rgbattr(element, "rgb", d=(255, 255, 255))
+            stroke = rgbattr(element, "outline", d=(0, 0, 0))
+            stroke_width = iattrib(element, "outline_width", d=2)
+
+            # prefix_rgb / prefix_outline: draw the prefix (label) in its own colour, value right behind it
+            prefix_rgb = rgbattr(element, "prefix_rgb", d=None)
+            prefix_outline = rgbattr(element, "prefix_outline", d=None)
+            if prefix and (prefix_rgb or prefix_outline) and align == "left":
+                label_width = int(math.ceil(font.getlength(prefix)))
+                return Composite(
+                    text(
+                        at=at(element),
+                        value=lambda: prefix if (value_text() or not hide_empty) else "",
+                        font=font, align=align, cache=cache,
+                        fill=prefix_rgb or fill,
+                        stroke=prefix_outline or stroke,
+                        stroke_width=stroke_width,
+                    ),
+                    text(
+                        at=at(element) + Coordinate(label_width, 0),
+                        value=value_text,
+                        font=font, align=align, cache=cache,
+                        fill=fill, stroke=stroke, stroke_width=stroke_width,
+                    ),
+                )
+
+            return text(
+                at=at(element),
+                value=location_text,
+                font=font,
+                align=align,
+                cache=cache,
+                fill=fill,
+                stroke=stroke,
+                stroke_width=stroke_width,
+            )
+        else:
+            formatter = quantity_formatter_from(element)
+            converter = self.converters.converter(attrib(element, "units", d=None))
+
         return metric(
             at=at(element),
             entry=entry,
-            accessor=metric_accessor_from(attrib(element, "metric")),
-            formatter=quantity_formatter_from(element),
+            accessor=metric_accessor_from(metric_name),
+            formatter=formatter,
             font=self._font(element, "size", d=16),
-            converter=self.converters.converter(attrib(element, "units", d=None)),
+            converter=converter,
             align=attrib(element, "align", d="left"),
             cache=battrib(element, "cache", d=True),
             fill=rgbattr(element, "rgb", d=(255, 255, 255)),
@@ -478,9 +545,12 @@ class Widgets:
             stroke_width=iattrib(element, "outline_width", d=2),
         )
 
-    @allow_attributes({"x", "y", "size", "zoom", "corner_radius", "opacity", "rotate"})
+    @allow_attributes({"x", "y", "size", "zoom", "corner_radius", "opacity", "rotate", "outline", "feather"})
     def create_moving_map(self, element: ET.Element, entry, **kwargs) -> Widget:
+        outline = attrib(element, "outline", d=None)
         return moving_map(
+            outline=None if outline == "none" else rgbattr(element, "outline", d=(0, 0, 0)),
+            feather=iattrib(element, "feather", d=0),
             at=at(element),
             entry=entry,
             size=iattrib(element, "size", d=256),
@@ -730,19 +800,19 @@ class Widgets:
             return f(gopro_overlay.layout_xml_cairo)
         except ModuleNotFoundError:
             raise IOError("This widget needs pycairo to be installed - please see docs") from None
-
+    
     def create_cairo_circuit_map(self, element: ET.Element, entry, **kwargs):
         return self.with_cairo(lambda m: m.create_cairo_circuit_map(element, entry, self.framemeta, **kwargs))
-
+    
     def create_cairo_gauge_marker(self, element: ET.Element, entry, **kwargs):
         return self.with_cairo(lambda m: m.create_cairo_gauge_marker(element, entry, self.converters, **kwargs))
-
+    
     def create_cairo_gauge_round_annotated(self, element: ET.Element, entry, **kwargs):
         return self.with_cairo(
             lambda m: m.create_cairo_gauge_round_annotated(element, entry, self.converters, **kwargs))
-
+    
     def create_cairo_gauge_arc_annotated(self, element: ET.Element, entry, **kwargs):
         return self.with_cairo(lambda m: m.create_cairo_gauge_arc_annotated(element, entry, self.converters, **kwargs))
-
+    
     def create_cairo_gauge_donut(self, element, entry: ET.Element, **kwargs):
         return self.with_cairo(lambda m: m.create_cairo_gauge_donut(element, entry, self.converters, **kwargs))

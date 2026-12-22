@@ -1,13 +1,31 @@
 <layout>
+    <!-- Top left: date & time - subtle, semi-transparent white, no outline -->
     <composite x="260" y="30" name="date_and_time">
-        <component type="datetime" x="0" y="0" format="%Y/%m/%d" size="16" align="right"/>
-        <component type="datetime" x="0" y="24" format="%H:%M:%S.%f" truncate="5" size="32" align="right"/>
+        <component type="datetime" x="0" y="0" format="%Y/%m/%d" size="32" align="right" rgb="255,255,255,140" outline_width="0"/>
+        <component type="datetime" x="0" y="34" format="%H:%M:%S.%f" truncate="5" size="44" align="right" rgb="255,255,255,140" outline_width="0"/>
     </composite>
 
+    <!-- Bottom left: location - soft: values semi-transparent, labels a tint lighter, light outline.
+         District is on top and hidden when empty -->
+    <composite x="24" y="1838" name="location">
+        <component type="metric" x="0" y="0" metric="district" prefix="District: " hide_empty="true" size="48" align="left" cache="False" rgb="255,255,255,165" outline="0,0,0,90" prefix_rgb="255,255,255,105" prefix_outline="0,0,0,55"/>
+        <component type="metric" x="0" y="58" metric="street" prefix="Street: " size="48" align="left" cache="False" rgb="255,255,255,165" outline="0,0,0,90" prefix_rgb="255,255,255,105" prefix_outline="0,0,0,55"/>
+        <component type="metric" x="0" y="116" metric="locality" prefix="Locality: " size="48" align="left" cache="False" rgb="255,255,255,165" outline="0,0,0,90" prefix_rgb="255,255,255,105" prefix_outline="0,0,0,55"/>
+        <component type="metric" x="0" y="174" metric="city" prefix="City: " size="48" align="left" cache="False" rgb="255,255,255,165" outline="0,0,0,90" prefix_rgb="255,255,255,105" prefix_outline="0,0,0,55"/>
+        <component type="metric" x="0" y="232" metric="state" prefix="State: " size="48" align="left" cache="False" rgb="255,255,255,165" outline="0,0,0,90" prefix_rgb="255,255,255,105" prefix_outline="0,0,0,55"/>
+    </composite>
+
+    <!-- Top left, next to the date/time: speed - same subtle style as the date/time -->
+    <composite x="300" y="30" name="big_mph">
+        <component type="metric_unit" x="0" y="0" metric="speed" units="speed" size="24" align="left" rgb="255,255,255,140" outline_width="0">{:~c}</component>
+        <component type="metric" x="0" y="22" metric="speed" units="speed" dp="0" size="64" align="left" rgb="255,255,255,140" outline_width="0"/>
+    </composite>
+
+    <!-- Turned off for now: GPS info (lock icon + lat/lon) - remove the comment markers to show again
     <composite x="3260" y="0" name="gps_info">
         <frame name="gps-lock" x="226" y="24" width="32" height="32" bg="0,0,0,128" cr="5" opacity="0.4">
             <component type="gps-lock-icon" size="32"/>
-         </frame>
+        </frame>
 
         <composite y="36">
             <component type="text" x="0" y="0" size="16" align="left">GPS INFO</component>
@@ -17,12 +35,9 @@
             <component type="metric" x="256"    y="24" metric="lon" dp="6" size="16" align="right" cache="False"/>
         </composite>
     </composite>
+    -->
 
-    <composite x="16" y="1800" name="big_mph">
-        <component type="metric_unit" metric="speed" units="speed" size="16">{:~c}</component>
-        <component type="metric" x="0" y="0" metric="speed" units="speed" dp="0" size="160" />
-    </composite>
-
+    <!-- Turned off for now (no altitude/slope wanted yet) - remove the comment markers to show again
     <component type="chart" name="gradient_chart" x="400" y="1980"/>
 
     <composite x="220" y="1980" name="gradient">
@@ -36,7 +51,9 @@
         <component type="icon" x="0" y="0" file="mountain.png" size="64"/>
         <component type="metric" x="70" y="18" metric="alt" units="alt" dp="0" size="32" />
     </composite>
+    -->
 
+    <!-- Turned off for now (no temperature/cadence/heart rate sensor data) - remove the comment markers to show again
     <composite x="3770" y="1820" name="temperature">
         <component type="metric_unit" x="-70" y="0" size="16" align="right" metric="temp" units="temp">TEMP({:~C})</component>
         <component type="icon" x="-64" y="0" file="thermometer.png" size="64"/>
@@ -54,7 +71,18 @@
         <component type="icon" x="-64" y="0" file="heartbeat.png" size="64"/>
         <component type="metric" x="-70" y="18" metric="hr" dp="0" size="32" align="right"/>
     </composite>
+    -->
 
-    <component type="moving_map" name="moving_map" x="3260" y="100" size="512" zoom="17" corner_radius="35" />
+    <!-- Top right: moving map - no outline, soft edge that blends into the video -->
+    <component type="moving_map" name="moving_map" x="3284" y="24" size="532" zoom="17" corner_radius="60" opacity="0.75" outline="none" feather="48"/>
+
+    <!-- Turned off for now: whole-route maps (journey map + cairo circuit) - to be reworked later
     <component type="journey_map" name="journey_map" x="3260" y="700" size="512" corner_radius="35"/>
+
+    <composite x="3260" y="600" name="cairo_map">
+        <translate y="40">
+            <component type="cairo-circuit-map" size="512" rotate="270" line-width="0.02" outline="0,0,255,255" loc-size="0.02" loc-fill="0,0,255" loc-outline="0,0,255"/>
+        </translate>
+    </composite>
+    -->
 </layout>

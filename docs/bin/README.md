@@ -307,6 +307,93 @@ venv/bin/gopro-dashboard.py --video-time-end file-modified --use-gpx-only --gpx 
 ```
 
 
+## Sync-check snapshots (gopro-snapshot.py)
+
+Rendering a full ride takes a long time. `gopro-snapshot.py` renders only a few short pieces, so you can check
+that speed, map position and street names line up with the video before starting the full render.
+
+It takes **exactly the same options as `gopro-dashboard.py`** (copy your render command, swap the script name,
+and make the output a directory), plus:
+
+| Option | Default | Meaning |
+|---|---|---|
+| `--at` | `5,35,60,85` | Positions: percentage (`35` / `35%`), seconds (`83.5s`) or time (`1:23`, `1:02:03`) |
+| `--length` | `30` | Length of each snapshot in seconds |
+| `--stills-every` | `5` | Write PNG stills every N seconds (`0` = none) |
+| `--no-video` | | Only stills + data, no clips (much faster) |
+| `--videos A.MP4 B.MP4 ...` | | Clips that are not joined yet: used back-to-back as the video (with `--use-gpx-only`, no INPUT) |
+
+```shell
+gopro-snapshot.py --use-gpx-only --gpx ride.gpx --csv ride.csv --units-speed kph --profile nnvgpu ride.MP4 snapshots
+```
+
+Output per position (`snapshots/01_5pct/`, `02_35pct/`, ...):
+
+- `composite.mp4` - the source clip with the overlay burned in, as the real render does it
+- `source.mp4` + `overlay.mov` - the same piece without overlay, and the transparent overlay (ProRes 4444) to
+  stack in a video editor
+- `stills/tNNNNN.N_frame.png`, `_overlay.png`, `_composite.png` - source frame and overlay frame for exactly
+  the same video time, and the two combined
+- `data.csv` - the values behind every overlay frame (10 per second): GPS time, lat/lon, speed, street, city...
+
+`snapshots/index.html` shows all stills with their data side by side.
+
+Checking a merged GPX/CSV before joining the (huge) videos:
+
+```shell
+gopro-snapshot.py --use-gpx-only --gpx ride.gpx --csv ride.csv --overlay-size 3840x2160 --units-speed kph snapshots --videos ride0134.MP4 ride0135.MP4 ride0137.MP4
+```
+
+Tip: also put a snapshot just after each clip boundary (e.g. `--at 5,35,60,85,55:03`) - that is where merged data drifts first.
+
+The stills are taken on the same 0.1s grid that `gopro-dashboard.py` uses, so a still matches the frame at that
+time in the full render. The snapshot clips are always encoded on the CPU (libx264/ProRes); `--profile` is ignored
+for them.
+
+## Full render: pause, throttle, resume (gopro-render.py)
+
+`gopro-render.py` does the same as `gopro-dashboard.py`, but renders the video in chunks (default 10 minutes).
+Takes the same options as `gopro-dashboard.py`, plus:
+
+| Option | Default | Meaning |
+|---|---|---|
+| `--videos A.MP4 B.MP4 ...` | | Clips played back-to-back (with `--use-gpx-only`, no INPUT) |
+| `--chunk-minutes` | `10` | Length of a chunk |
+| `--work-dir` | `OUTPUT.chunks` | Where chunks (and `control.txt`) are kept |
+| `--range START END` | | Only render this part, e.g. `--range 1:00:00 1:10:00` |
+| `--speed` | no limit | Start with a speed limit in x realtime |
+| `--low-priority` | | Below-normal process priority, so the PC stays usable |
+| `--keep-chunks` | | Keep the chunk files after joining |
+| `--restart` | | Throw away existing chunks and start again |
+
+While it runs:
+
+- keys: `p` / space = pause/resume, `-` / `+` = slower/faster (max, 8x, 4x, 2x, 1x, 0.5x, 0.25x), `q` = stop
+- or write `pause`, `resume`, `stop`, `speed 2` or `speed max` into `WORK-DIR/control.txt` (picked up within a second)
+
+Stopped, crashed or rebooted? Run the same command again: finished chunks are checked (frame count) and skipped.
+Changing options that affect the result (layout, profile, range...) is refused unless you pass `--restart`;
+`--speed` and `--low-priority` may change between runs. When all chunks are done they are joined without
+re-encoding, and the audio of the source clips is added (AAC-LC 384 kbit/s, 48 kHz, `+faststart`).
+
+```shell
+gopro-render.py --use-gpx-only --gpx ride.gpx --csv ride.csv --overlay-size 3840x2160 --units-speed kph \
+    --profile youtube-4k --low-priority ride-overlay.mp4 --videos ride0134.MP4 ride0135.MP4 ride0137.MP4
+```
+
+### Profile `youtube-4k`
+
+Built-in profile for uploading 4K60 to YouTube, following
+[YouTube's recommended upload encoding settings](https://support.google.com/youtube/answer/1722171)
+(2160p SDR at 48-60 fps: 53-68 Mbit/s, H.264 High, VBR): NVENC H.264 High, VBR 60 Mbit/s (max 68),
+2 B-frames, GOP of 30 (half the frame rate), CUDA decode and overlay. Needs an NVIDIA GPU.
+For 24-30 fps video YouTube recommends 35-45 Mbit/s: copy the profile into `~/.gopro-graphics/ffmpeg-profiles.json`
+and lower `-b:v`/`-maxrate:v`.
+
+Note: with the CUDA profiles (`nnvgpu`, `youtube-4k`) on 4K HEVC GoPro footage, `overlay_cuda` returns 3840x2176
+frames with a green band at the bottom. `gopro-render.py` fixes this itself (it downloads the frame and crops it
+to the video size); `gopro-dashboard.py` does not.
+
 ## GPU Learnings
 
 ### nvidia cuvidCreateDecoder failed

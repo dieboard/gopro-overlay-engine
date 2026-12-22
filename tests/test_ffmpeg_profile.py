@@ -19,7 +19,7 @@ simple = {
 
 
 class TestProfiles:
-    
+
     def test_loading_a_profile(self):
         with tempfile.TemporaryDirectory() as tempdir:
             config = Path(tempdir) / "ffmpeg-profiles.json"
@@ -38,7 +38,7 @@ class TestProfiles:
         loader = Config(Path("/tmp/nonexistent"))
         profile = load_ffmpeg_profile(loader, "nnvgpu-60fps")
 
-        assert profile.input == ["-hwaccel", "cuda", "-hwaccel_output_format", "cuda"]
+        assert profile.input == ["-init_hw_device", "cuda=gpu", "-filter_hw_device", "gpu", "-hwaccel", "cuda", "-hwaccel_device", "gpu", "-hwaccel_output_format", "cuda"]
         assert profile.output == [
             "-vcodec", "h264_nvenc",
             "-rc:v", "cbr",
@@ -47,6 +47,6 @@ class TestProfiles:
             "-profile:v", "main",
             "-spatial-aq", "true",
             "-movflags", "faststart",
-            "-r", "60"
+            "-r", "60000/1001"
         ]
-        assert profile.filter_complex == "[0:v]scale_cuda=format=yuv420p[mp4_stream];[1:v]format=yuva420p,hwupload[overlay_stream];[mp4_stream][overlay_stream]overlay_cuda"
+        assert profile.filter_complex == "[0:v]scale_cuda=format=yuv420p[mp4_stream];[1:v]format=yuva444p,hwupload[overlay_stream];[mp4_stream][overlay_stream]overlay_cuda"

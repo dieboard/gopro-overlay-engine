@@ -28,9 +28,9 @@ setup(
     description="Overlay graphics dashboards onto GoPro footage, or create videos from GPX or FIT files",
     long_description=README,
     long_description_content_type="text/markdown",
-    url="https://github.com/time4tea/gopro-dashboard-overlay",
-    author="James Richardson",
-    author_email="james+gopro@time4tea.net",
+    url="https://github.com/dieboard/gopro-overlay-engine",
+    author="DieBoard",
+    author_email="DieBoard@github.com",
     license="MIT",
     classifiers=[
         "Development Status :: 5 - Production/Stable",
@@ -50,6 +50,7 @@ setup(
         "gopro_overlay.layouts",
         "gopro_overlay.widgets",
         "gopro_overlay.widgets.cairo",
+        "gopro_overlay.layout_components",
     ],
     install_requires=requires,
     tests_require=test_requirements,
@@ -61,6 +62,8 @@ setup(
         "bin/gopro-join.py",
         "bin/gopro-layout.py",
         "bin/gopro-rename.py",
+        "bin/gopro-render.py",
+        "bin/gopro-snapshot.py",
         "bin/gopro-to-csv.py",
         "bin/gopro-to-gpx.py",
         "bin/gopro-debug.py",
@@ -71,6 +74,6 @@ setup(
         "console_scripts": []
     },
     project_urls={
-        'Source': 'https://github.com/time4tea/gopro-dashboard-overlay',
+        'Source': 'https://github.com/dieboard/gopro-overlay-engine',
     },
 )

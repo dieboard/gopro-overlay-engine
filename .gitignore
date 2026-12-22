@@ -57,3 +57,6 @@ htmlcov/
 # OS-specific
 .DS_Store
 Thumbs.db
+
+# per-ride settings for the geo-reverse docker (see dockerGeoReverse/.env.example)
+dockerGeoReverse/.env

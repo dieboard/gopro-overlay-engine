@@ -2,7 +2,7 @@
 
 # Step 1: Start the photon service in the background.
 Write-Host "Starting Photon service in the background..."
-docker-compose up -d photon
+docker compose up -d photon
 
 # Step 2: Wait for the photon service to become 'healthy'.
 Write-Host ""
@@ -28,14 +28,14 @@ Write-Host "Starting the GoPro script now..."
 Write-Host ""
 
 # Step 3: Start the gopro-script in interactive mode.
-docker-compose run --rm gopro-script
+docker compose run --rm --build gopro-script
 
 Write-Host ""
 Write-Host "Script finished."
 
 # Step 4: Stop the containers cleanly.
 Write-Host "Stopping all services..."
-docker-compose stop
+docker compose stop
 
 Write-Host ""
 Write-Host "All done."

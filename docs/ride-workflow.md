@@ -55,7 +55,7 @@ clip boundary.) The pauses between clips are dropped: the video is one continuou
 
 ## Step 3 – Street names (Photon, offline)
 
-1. Set the folder and files in `dockerGeoReverse/.env`:
+1. Copy `dockerGeoReverse/.env.example` to `dockerGeoReverse/.env` and set the folder and files:
 
    ```ini
    VIDEO_DIR=C:\GoPro\100GOPRO-Rondom-Lelystad
@@ -64,8 +64,9 @@ clip boundary.) The pauses between clips are dropped: the video is one continuou
    ```
 
 2. Run `dockerGeoReverse/run_process.bat` (or `run_process.ps1`). It starts Photon, waits until it is ready,
-   looks up street, district, locality, city and state for every GPS point, and writes `ride.csv`.
-   The first time, Photon has to import the map of the Netherlands, which takes a long time.
+   builds the small `gopro-script` image if needed, looks up street, district, locality, city and state for
+   every GPS point, and writes `ride.csv`. The first time, Photon has to download the index of the
+   Netherlands, which takes a long time.
 
 More about the Photon container: [dockerGeoReverse/README.md](../dockerGeoReverse/README.md).
 
@@ -200,7 +201,6 @@ After a change: first a snapshot (step 4), then the full render.
 - **1080p layout**: the location block runs off the bottom of the frame.
 - **`gopro-dashboard.py` with `nnvgpu` at 4K** gives a green band at the bottom (3840x2176); `gopro-render.py`
   does not have this problem.
-- **Docker image `gopro-dev-final`** (needed for step 3) – how to build it is not described yet.
 - **Image tests**: part of the tests in `tests/layout` and `tests/widgets` fail (Pillow version differences),
   and they open a window for every failure. Don't run them during a render: hundreds of windows fill the
   video memory and make the GPU render crash.

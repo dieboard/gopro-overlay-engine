@@ -5,7 +5,7 @@ import json
 import subprocess
 from fractions import Fraction
 from pathlib import Path
-from typing import List, Tuple
+from typing import Dict, List, Optional, Tuple
 
 from gopro_overlay.dimensions import Dimension
 from gopro_overlay.ffmpeg import FFMPEG
@@ -52,15 +52,35 @@ def has_audio(ffmpeg: FFMPEG, video: Path) -> bool:
         return False
 
 
+# Named filters for --clip-filter. "night": strong lift of the shadows, for a recording made at night
+# with a daylight exposure (fixed low ISO). Highlights stay, so street lights don't blow out more than they were.
+CLIP_FILTER_PRESETS = {
+    "night": "curves=all='0/0 0.02/0.25 0.06/0.5 0.2/0.8 1/1'",
+}
+
+
+def parse_clip_filters(pairs) -> Dict[str, str]:
+    """ [[clip, filter-or-preset], ...] -> {clip file name (lower case): ffmpeg filter} """
+    filters = {}
+    for clip, value in pairs or []:
+        filters[Path(clip).name.lower()] = CLIP_FILTER_PRESETS.get(value, value)
+    return filters
+
+
+def clip_filter(filters: Dict[str, str], path: Path) -> Optional[str]:
+    return (filters or {}).get(Path(path).name.lower())
+
+
 class VideoSource:
     """
     One video, or several clips played back-to-back. Seeks directly inside the right clip
     (fast, frame accurate) instead of decoding everything from the start of the joined video.
     """
 
-    def __init__(self, clips: List[Tuple[Path, float]], audio: bool = False):
+    def __init__(self, clips: List[Tuple[Path, float]], audio: bool = False, filters: Dict[str, str] = None):
         self.clips = clips
         self.audio = audio
+        self.filters = filters or {}
         self.offsets = []
         total = 0.0
         for _, duration in clips:
@@ -69,12 +89,12 @@ class VideoSource:
         self.duration = total
 
     @staticmethod
-    def from_videos(ffmpeg: FFMPEG, videos: List[Path]) -> Tuple['VideoSource', Dimension]:
+    def from_videos(ffmpeg: FFMPEG, videos: List[Path], filters: Dict[str, str] = None) -> Tuple['VideoSource', Dimension]:
         infos = [probe(ffmpeg, v) for v in videos]
         for video, info, in zip(videos, infos):
             log(f"Clip {video.name}: {hms(info['duration'])} ({info['width']}x{info['height']})")
         source = VideoSource([(v, i["duration"]) for v, i in zip(videos, infos)],
-                             audio=all(i["audio"] for i in infos))
+                             audio=all(i["audio"] for i in infos), filters=filters)
         return source, Dimension(infos[0]["width"], infos[0]["height"])
 
     def locate(self, t: float) -> Tuple[Path, float]:
@@ -99,6 +119,11 @@ class VideoSource:
         path, local = self.locate(t)
         return ["-ss", f"{local:.3f}", "-i", str(path)]
 
+    def frame_filter(self, t: float) -> Optional[str]:
+        """ The --clip-filter of the clip at time t, if any """
+        path, _ = self.locate(t)
+        return clip_filter(self.filters, path)
+
     def clip_inputs(self, start: float, length: float) -> Tuple[List[str], int, str]:
         """ -> (ffmpeg input args, number of inputs, filter producing [src] and, with audio, [srca]) """
         segments = self.segments(start, length)
@@ -106,13 +131,15 @@ class VideoSource:
         for path, local, duration in segments:
             args += ["-ss", f"{local:.3f}", "-t", f"{duration:.3f}", "-i", str(path)]
         n = len(segments)
+        video = [clip_filter(self.filters, path) or "null" for path, _, _ in segments]
         if n == 1:
-            graph = "[0:v:0]null[src]"
+            graph = f"[0:v:0]{video[0]}[src]"
             if self.audio:
                 graph += ";[0:a:0]anull[srca]"
             return args, 1, graph
+        prep = "".join(f"[{i}:v:0]{video[i]}[v{i}];" for i in range(n))
         if self.audio:
-            joined = "".join(f"[{i}:v:0][{i}:a:0]" for i in range(n))
-            return args, n, f"{joined}concat=n={n}:v=1:a=1[src][srca]"
-        joined = "".join(f"[{i}:v:0]" for i in range(n))
-        return args, n, f"{joined}concat=n={n}:v=1:a=0[src]"
+            joined = "".join(f"[v{i}][{i}:a:0]" for i in range(n))
+            return args, n, f"{prep}{joined}concat=n={n}:v=1:a=1[src][srca]"
+        joined = "".join(f"[v{i}]" for i in range(n))
+        return args, n, f"{prep}{joined}concat=n={n}:v=1:a=0[src]"

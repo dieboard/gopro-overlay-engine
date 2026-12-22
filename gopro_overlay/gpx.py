@@ -1,7 +1,8 @@
 import collections
+import datetime
 import gzip
 from pathlib import Path
-from typing import List
+from typing import List, Optional
 
 import gpxpy
 
@@ -9,11 +10,36 @@ from .gpmf import GPSFix
 from .point import Point
 from .timeseries import Timeseries, Entry
 
-GPX = collections.namedtuple("GPX", "time lat lon alt hr cad atemp power speed street city")
+GPX = collections.namedtuple("GPX", "time lat lon alt hr cad atemp power speed street city clock", defaults=(None,))
+
+# written by merge_gpx.py / gopro-to-gpx.py --video-aligned
+VIDEO_ALIGNED = "video-aligned"
+CLOCK_SHIFT = "clock-shift="
+
+
+def clock_shift(track):
+    """ Seconds to add to a point's time to get the real time of day (merged clips), or None """
+    description = track.description or ""
+    if description.startswith(CLOCK_SHIFT):
+        try:
+            return datetime.timedelta(seconds=float(description[len(CLOCK_SHIFT):]))
+        except ValueError:
+            return None
+    return None
+
+
+def video_start(filepath: Path) -> Optional[datetime.datetime]:
+    """ When the video starts, if the GPX records it (merge_gpx.py / --video-aligned), else None """
+    if filepath.suffix.lower() != ".gpx":
+        return None
+    with filepath.open("r", encoding="utf-8") as f:
+        gpx = gpxpy.parse(f)
+    return gpx.time if gpx.description == VIDEO_ALIGNED else None
 
 
 def fudge(gpx):
     for track in gpx.tracks:
+        shift = clock_shift(track)
         for segment in track.segments:
             for point in segment.points:
                 data = {
@@ -27,7 +53,8 @@ def fudge(gpx):
                     "power": None,
                     "speed": None,
                     "street": None,
-                    "city": None
+                    "city": None,
+                    "clock": point.time + shift if shift is not None and point.time is not None else None,
                 }
                 for extension in point.extensions:
                     for element in extension.iter():
@@ -51,7 +78,8 @@ def with_unit(gpx, units):
         units.Quantity(gpx.power, units.watt) if gpx.power is not None else None,
         units.Quantity(gpx.speed, units.mps) if gpx.speed is not None else None,
         gpx.street,
-        gpx.city
+        gpx.city,
+        gpx.clock,
     )
 
 
@@ -85,6 +113,7 @@ def gpx_to_timeseries(gpx: List[GPX], units):
             speed=point.speed,
             street=point.street,
             city=point.city,
+            clock=point.clock,
             packet=units.Quantity(index),
             packet_index=units.Quantity(0),
             # we should set the gps fix or Journey.accept() will skip the point:

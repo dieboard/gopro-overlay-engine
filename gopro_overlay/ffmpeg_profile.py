@@ -18,12 +18,19 @@ builtin_profiles = {
         "output": ["-vcodec", "h264_nvenc", "-rc:v", "cbr", "-b:v", "25M", "-bf:v", "3", "-profile:v", "high", "-spatial-aq", "true", "-movflags", "faststart", "-r", "60000/1001"]
     },
     "nnvgpu": {
-        "input": ["-hwaccel", "cuda", "-hwaccel_output_format", "cuda"],
+        "input": ["-init_hw_device", "cuda=gpu", "-filter_hw_device", "gpu", "-hwaccel", "cuda", "-hwaccel_device", "gpu", "-hwaccel_output_format", "cuda"],
         "filter": "[0:v]scale_cuda=format=yuv420p[mp4_stream];[1:v]format=yuva444p,hwupload[overlay_stream];[mp4_stream][overlay_stream]overlay_cuda",
         "output": ["-vcodec", "h264_nvenc", "-rc:v", "cbr", "-b:v", "25M", "-bf:v", "3", "-profile:v", "main", "-spatial-aq", "true", "-movflags", "faststart"]
     },
+    # YouTube 4K upload (SDR, 48-60fps): H.264 High, VBR within YouTube's recommended 53-68 Mbit/s,
+    # 2 B-frames, GOP of half the frame rate, moov at the front. https://support.google.com/youtube/answer/1722171
+    "youtube-4k": {
+        "input": ["-init_hw_device", "cuda=gpu", "-filter_hw_device", "gpu", "-hwaccel", "cuda", "-hwaccel_device", "gpu", "-hwaccel_output_format", "cuda"],
+        "filter": "[0:v]scale_cuda=format=yuv420p[mp4_stream];[1:v]format=yuva444p,hwupload[overlay_stream];[mp4_stream][overlay_stream]overlay_cuda",
+        "output": ["-vcodec", "h264_nvenc", "-preset", "p5", "-profile:v", "high", "-rc:v", "vbr", "-b:v", "60M", "-maxrate:v", "68M", "-bufsize:v", "136M", "-bf:v", "2", "-g", "30", "-spatial-aq", "true", "-movflags", "faststart"]
+    },
     "nnvgpu-60fps": {
-        "input": ["-hwaccel", "cuda", "-hwaccel_output_format", "cuda"],
+        "input": ["-init_hw_device", "cuda=gpu", "-filter_hw_device", "gpu", "-hwaccel", "cuda", "-hwaccel_device", "gpu", "-hwaccel_output_format", "cuda"],
         "filter": "[0:v]scale_cuda=format=yuv420p[mp4_stream];[1:v]format=yuva444p,hwupload[overlay_stream];[mp4_stream][overlay_stream]overlay_cuda",
         "output": ["-vcodec", "h264_nvenc", "-rc:v", "cbr", "-b:v", "25M", "-bf:v", "3", "-profile:v", "main", "-spatial-aq", "true", "-movflags", "faststart", "-r", "60000/1001"]
     },

@@ -38,7 +38,7 @@ class TestProfiles:
         loader = Config(Path("/tmp/nonexistent"))
         profile = load_ffmpeg_profile(loader, "nnvgpu-60fps")
 
-        assert profile.input == ["-hwaccel", "cuda", "-hwaccel_output_format", "cuda"]
+        assert profile.input == ["-init_hw_device", "cuda=gpu", "-filter_hw_device", "gpu", "-hwaccel", "cuda", "-hwaccel_device", "gpu", "-hwaccel_output_format", "cuda"]
         assert profile.output == [
             "-vcodec", "h264_nvenc",
             "-rc:v", "cbr",

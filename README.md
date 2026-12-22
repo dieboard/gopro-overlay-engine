@@ -17,7 +17,7 @@ Discuss on [GitHub Discussions](https://github.com/time4tea/gopro-dashboard-over
 ## Ride workflow (this fork)
 
 Multiple GoPro clips → one 4K YouTube video with speed, street names and a moving map:
-see **[docs/ride-workflow.md](docs/ride-workflow.md)** (Dutch).
+see **[docs/ride-workflow.md](docs/ride-workflow.md)**.
 
 ![4K ride overlay](examples/2026-12-ride-4k-overview.jpg)
 

@@ -1,39 +1,39 @@
-# Van GoPro-clips naar één YouTube-video met overlay
+# From GoPro clips to one YouTube video with an overlay
 
-Dit is de complete route voor een rit die uit meerdere GoPro-clips bestaat (bijvoorbeeld `ride0134.MP4`,
-`ride0135.MP4`, `ride0137.MP4`): één 4K-video met datum/tijd, snelheid, straatnaam en een meebewegende kaart.
+This is the complete workflow for a ride recorded as several GoPro clips (for example `ride0134.MP4`,
+`ride0135.MP4`, `ride0137.MP4`): one 4K video with date/time, speed, street name and a moving map.
 
-![Eindresultaat](../examples/2026-12-ride-4k-overview.jpg)
+![Result](../examples/2026-12-ride-4k-overview.jpg)
 
-Op ware grootte (4K) – linksboven tijd en snelheid, linksonder de locatie, rechtsboven de kaart:
+At full size (4K) – time and speed top left, location bottom left, map top right:
 
 ![Details](../examples/2026-12-ride-4k-details.jpg)
 
-## In het kort
+## Overview
 
-| Stap | Wat | Commando | Duur (rit van 2u14) |
+| Step | What | Command | Time (2h14m ride) |
 |---|---|---|---|
-| 1 | GPS uit elke clip halen | `gopro-to-gpx.py` | paar minuten |
-| 2 | GPS van de clips samenvoegen | `merge_gpx.py` | seconden |
-| 3 | Straatnamen opzoeken (offline, Photon) | `run_process.bat` | ~10–30 min |
-| 4 | Controleren of alles synchroon loopt | `gopro-snapshot.py` | paar minuten |
-| 5 | Volledige video renderen | `gopro-render.py` | ~2 uur (≈ realtime) |
-| 6 | Uploaden naar YouTube + beschrijving maken | `list-unique-locations.py` | seconden |
+| 1 | Extract GPS from every clip | `gopro-to-gpx.py` | a few minutes |
+| 2 | Merge the GPS of the clips | `merge_gpx.py` | seconds |
+| 3 | Look up street names (offline, Photon) | `run_process.bat` | ~10–30 min |
+| 4 | Check that everything is in sync | `gopro-snapshot.py` | a few minutes |
+| 5 | Render the full video | `gopro-render.py` | ~2 hours (≈ realtime) |
+| 6 | Upload to YouTube + make the description | `list-unique-locations.py` | seconds |
 
-De clips hoeven **niet** eerst samengevoegd te worden: stap 5 plakt ze zelf aan elkaar.
+The clips do **not** need to be joined first: step 5 plays them back-to-back itself.
 
-## Benodigdheden
+## Requirements
 
-- Python met deze repository geïnstalleerd (zie [windows.md](windows.md))
-- `ffmpeg` en `ffprobe` in het pad
-- Docker Desktop, voor de offline straatnamen (stap 3)
-- Een NVIDIA-videokaart voor het snelle `youtube-4k`-profiel (zonder kan ook, zie [Opties](#opties))
-- Font: op Windows staat Roboto meestal niet, gebruik `--font arial.ttf`
+- Python with this repository installed (see [windows.md](windows.md))
+- `ffmpeg` and `ffprobe` on the path
+- Docker Desktop, for the offline street names (step 3)
+- An NVIDIA graphics card for the fast `youtube-4k` profile (it also works without one, see [Options](#options))
+- Font: Roboto is usually not installed on Windows, use `--font arial.ttf`
 
-Alle voorbeelden gaan ervan uit dat je in de map met de clips staat, bijvoorbeeld
-`C:\GoPro\100GOPRO-Rondom-Lelystad`, en dat `REPO` naar deze repository wijst.
+All examples assume you are in the folder with the clips, for example
+`C:\GoPro\100GOPRO-Rondom-Lelystad`, and that `REPO` points to this repository.
 
-## Stap 1 – GPS uit elke clip
+## Step 1 – GPS from every clip
 
 ```shell
 py REPO/bin/gopro-to-gpx.py ride0134.MP4 ride0134.gpx
@@ -41,21 +41,21 @@ py REPO/bin/gopro-to-gpx.py ride0135.MP4 ride0135.gpx
 py REPO/bin/gopro-to-gpx.py ride0137.MP4 ride0137.gpx
 ```
 
-## Stap 2 – Samenvoegen
+## Step 2 – Merge
 
-Geef de GPX-bestanden in **dezelfde volgorde** als de video's:
+Give the GPX files in **the same order** as the videos:
 
 ```shell
 py REPO/dockerGeoReverse/merge_gpx.py ride0134.gpx ride0135.gpx ride0137.gpx -o ride.gpx
 ```
 
-`merge_gpx.py` kijkt naar de lengte van de `.MP4` naast elke GPX en zet elke clip precies op het moment dat
-zijn video begint. (Oudere versies lieten 1 seconde gat per clip, waardoor de overlay na elke clipgrens
-verder achter ging lopen.) De pauzes tussen de clips vallen weg: de video is één doorlopende rit.
+`merge_gpx.py` reads the duration of the `.MP4` next to each GPX and places every clip at exactly the moment
+its video starts. (Older versions left a 1 second gap per clip, so the overlay fell further behind after every
+clip boundary.) The pauses between clips are dropped: the video is one continuous ride.
 
-## Stap 3 – Straatnamen (Photon, offline)
+## Step 3 – Street names (Photon, offline)
 
-1. Zet in `dockerGeoReverse/.env` de map en de bestanden:
+1. Set the folder and files in `dockerGeoReverse/.env`:
 
    ```ini
    VIDEO_DIR=C:\GoPro\100GOPRO-Rondom-Lelystad
@@ -63,81 +63,80 @@ verder achter ging lopen.) De pauzes tussen de clips vallen weg: de video is é�
    OUTPUT_FILE=ride.csv
    ```
 
-2. Start `dockerGeoReverse/run_process.bat` (of `run_process.ps1`). Dit start Photon, wacht tot het klaar is,
-   zoekt voor elk GPS-punt straat, wijk, plaats, stad en provincie op en schrijft `ride.csv`.
-   De eerste keer moet Photon de kaart van Nederland importeren; dat duurt lang.
+2. Run `dockerGeoReverse/run_process.bat` (or `run_process.ps1`). It starts Photon, waits until it is ready,
+   looks up street, district, locality, city and state for every GPS point, and writes `ride.csv`.
+   The first time, Photon has to import the map of the Netherlands, which takes a long time.
 
-Meer over de Photon-container: [dockerGeoReverse/README.md](../dockerGeoReverse/README.md).
+More about the Photon container: [dockerGeoReverse/README.md](../dockerGeoReverse/README.md).
 
-Heb je al een `ride.csv` van een oude samengevoegde GPX? Dan hoeft Photon niet opnieuw:
+Already have a `ride.csv` from an older merged GPX? Then Photon does not need to run again:
 
 ```shell
-py REPO/dockerGeoReverse/retime_csv.py ride_oud.gpx ride.gpx ride_oud.csv ride.csv
+py REPO/dockerGeoReverse/retime_csv.py ride_old.gpx ride.gpx ride_old.csv ride.csv
 ```
 
-## Stap 4 – Snapshot: klopt alles?
+## Step 4 – Snapshot: is everything right?
 
-Rendert alleen een paar korte stukjes, zodat je in een paar minuten ziet of snelheid, kaart en straatnaam
-gelijk lopen met het beeld (en het geluid):
+Renders only a few short pieces, so within minutes you can see whether speed, map and street name line up
+with the picture (and the sound):
 
 ```shell
 py REPO/bin/gopro-snapshot.py --use-gpx-only --gpx ride.gpx --csv ride.csv --overlay-size 3840x2160 --units-speed kph --units-distance km --font arial.ttf --at 5,35,60,85,55:03 --length 15 snapshots --videos ride0134.MP4 ride0135.MP4 ride0137.MP4
 ```
 
-Open daarna `snapshots/index.html`: per moment het videobeeld, de overlay en de combinatie, met de data
-eronder. Zet ook een snapshot vlak na elke clipgrens (hier `55:03`): daar gaat het als eerste mis.
+Then open `snapshots/index.html`: for every moment the video frame, the overlay and the combination, with the
+data underneath. Also put a snapshot just after each clip boundary (here `55:03`): that is where things go wrong first.
 
-## Stap 5 – De volledige video
+## Step 5 – The full video
 
 ```shell
 py REPO/bin/gopro-render.py --use-gpx-only --gpx ride.gpx --csv ride.csv --overlay-size 3840x2160 --units-speed kph --units-distance km --font arial.ttf --profile youtube-4k --low-priority ride-overlay.mp4 --videos ride0134.MP4 ride0135.MP4 ride0137.MP4
 ```
 
-Resultaat: `ride-overlay.mp4`, 4K60, H.264 ~60 Mbit/s, met het geluid van de clips (ongeveer 60 GB voor 2u14).
-Tijdens het renderen staan de stukken in `ride-overlay.mp4.chunks\`; aan het eind worden ze zonder
-kwaliteitsverlies aan elkaar geplakt en verdwijnen ze. Zorg voor ongeveer 2× de eindgrootte aan vrije ruimte.
+Result: `ride-overlay.mp4`, 4K60, H.264 ~60 Mbit/s, with the sound of the clips (about 60 GB for 2h14m).
+While rendering, the pieces are kept in `ride-overlay.mp4.chunks\`; at the end they are joined without
+quality loss and removed. Make sure you have about 2× the final size in free disk space.
 
-### Pauzeren, langzamer, stoppen
+### Pause, slow down, stop
 
-In het venster waar hij draait:
+In the window where it runs:
 
-| Toets | Effect |
+| Key | Effect |
 |---|---|
-| `p` of spatie | pauze / verder |
-| `-` en `+` | langzamer / sneller (max, 8x, 4x, 2x, 1x, 0.5x, 0.25x realtime) |
-| `q` | stoppen (later verder) |
+| `p` or space | pause / resume |
+| `-` and `+` | slower / faster (max, 8x, 4x, 2x, 1x, 0.5x, 0.25x realtime) |
+| `q` | stop (resume later) |
 
-Of – ook als hij op de achtergrond draait – schrijf een woord in `ride-overlay.mp4.chunks\control.txt`:
+Or – also when it runs in the background – write a word into `ride-overlay.mp4.chunks\control.txt`:
 
 ```powershell
 Set-Content ride-overlay.mp4.chunks\control.txt "pause"
 ```
 
-`pause`, `resume`, `speed 0.5`, `speed max` of `stop`. Gamen terwijl hij rendert? Zet hem op `pause`.
+`pause`, `resume`, `speed 0.5`, `speed max` or `stop`. Gaming while it renders? Set it to `pause`.
 
-Gestopt, gecrasht of pc herstart? **Start hetzelfde commando opnieuw**: klaar stukken worden gecontroleerd en
-overgeslagen. Andere instellingen (layout, profiel, data) weigert hij, zodat je geen mengvideo krijgt;
-`--restart` begint opnieuw.
+Stopped, crashed or PC restarted? **Run the same command again**: finished pieces are checked and skipped.
+Different settings (layout, profile, data) are refused, so you never get a mixed video; `--restart` starts over.
 
-## Stap 6 – YouTube
+## Step 6 – YouTube
 
-Upload `ride-overlay.mp4` direct. Het `youtube-4k`-profiel volgt
-[YouTube's aanbevolen uploadinstellingen](https://support.google.com/youtube/answer/1722171) voor 2160p 60fps.
-YouTube maakt de 4K-versie pas enkele uren na de upload beschikbaar; eerst verschijnen lagere resoluties.
+Upload `ride-overlay.mp4` as it is. The `youtube-4k` profile follows
+[YouTube's recommended upload settings](https://support.google.com/youtube/answer/1722171) for 2160p 60fps.
+YouTube makes the 4K version available only a few hours after the upload; lower resolutions appear first.
 
-### Beschrijving: plaatsen, buurten, straten en hoofdstukken
+### Description: places, neighbourhoods, streets and chapters
 
 ```shell
-py REPO/list-unique-locations.py ride.csv --chapters -o beschrijving.txt
+py REPO/list-unique-locations.py ride.csv --chapters -o description.txt
 ```
 
-`beschrijving.txt` bevat, klaar om te plakken:
+`description.txt` contains, ready to paste:
 
-- **hoofdstukken**: een tijdstempel per buurt waar je minstens 30 seconden bent (`--min-chapter 60` voor
-  minder hoofdstukken). YouTube maakt daar automatisch hoofdstukken van in de tijdbalk.
-- alle **steden, wijken, buurten en straten**, in de volgorde van de rit (`--sort` voor alfabetisch)
+- **chapters**: a timestamp for every neighbourhood where you stay at least 30 seconds (`--min-chapter 60` for
+  fewer chapters). YouTube turns these into chapters in the progress bar automatically.
+- all **cities, districts, neighbourhoods and streets**, in the order of the ride (`--sort` for alphabetical)
 
-Een YouTube-beschrijving mag maximaal 5000 tekens zijn. Te lang? Laat de straten weg met `--no-streets`.
+A YouTube description can be at most 5000 characters. Too long? Leave out the streets with `--no-streets`.
 
 ```text
 Chapters:
@@ -152,57 +151,57 @@ Streets:
 - ...
 ```
 
-## Opties
+## Options
 
-### Profiel (`--profile`)
+### Profile (`--profile`)
 
-| Profiel | Wanneer | Snelheid 4K60 (RTX 4080) |
+| Profile | When | Speed 4K60 (RTX 4080) |
 |---|---|---|
-| `youtube-4k` | **Aanbevolen.** Uploaden naar YouTube; NVIDIA nodig. H.264 High, 60 Mbit/s (max 68) | ~1x realtime |
-| `nnvgpu` | Snel, NVIDIA, maar maar 25 Mbit/s: zichtbaar zachter (gras, bladeren) | ~1x realtime |
-| (geen) | Zonder NVIDIA-kaart; draait op de processor | veel trager |
+| `youtube-4k` | **Recommended.** Uploading to YouTube; needs NVIDIA. H.264 High, 60 Mbit/s (max 68) | ~1x realtime |
+| `nnvgpu` | Fast, NVIDIA, but only 25 Mbit/s: visibly softer (grass, leaves) | ~1x realtime |
+| (none) | No NVIDIA card; runs on the processor | much slower |
 
-Eigen profielen kunnen in `~/.gopro-graphics/ffmpeg-profiles.json`, zie [bin/README.md](bin/README.md).
-Video in 24–30 fps? YouTube raadt dan 35–45 Mbit/s aan: kopieer `youtube-4k` en verlaag `-b:v`/`-maxrate:v`.
+Your own profiles go in `~/.gopro-graphics/ffmpeg-profiles.json`, see [bin/README.md](bin/README.md).
+Video at 24–30 fps? YouTube then recommends 35–45 Mbit/s: copy `youtube-4k` and lower `-b:v`/`-maxrate:v`.
 
-### Overige keuzes
+### Other choices
 
-| Optie | Waarde hier | Betekenis |
+| Option | Value here | Meaning |
 |---|---|---|
-| `--overlay-size` | `3840x2160` | Videoresolutie; kiest ook automatisch de layout `default-3840x2160` |
-| `--units-speed` / `--units-distance` | `kph` / `km` | Eenheden |
-| `--font` | `arial.ttf` | Lettertype |
-| `--low-priority` | | Pc blijft bruikbaar tijdens het renderen |
-| `--speed 2` | | Start met een snelheidslimiet (x realtime) |
-| `--chunk-minutes` | `10` | Lengte van een stuk; bij stoppen gaat hooguit één stuk verloren |
-| `--range 1:00:00 1:10:00` | | Alleen dit deel renderen |
-| `--layout-xml mijn.xml` met `--layout xml` | | Eigen layout |
-| `--map-style` | `osm` | Kaartstijl, zie [maps](maps/README.md) |
-| `--privacy lat,lon,km` | | Kaart verbergen rond bijvoorbeeld je huis |
+| `--overlay-size` | `3840x2160` | Video resolution; also picks the layout `default-3840x2160` automatically |
+| `--units-speed` / `--units-distance` | `kph` / `km` | Units |
+| `--font` | `arial.ttf` | Font |
+| `--low-priority` | | Keeps the PC usable while rendering |
+| `--speed 2` | | Start with a speed limit (x realtime) |
+| `--chunk-minutes` | `10` | Length of a piece; stopping loses at most one piece |
+| `--range 1:00:00 1:10:00` | | Render only this part |
+| `--layout-xml my.xml` with `--layout xml` | | Your own layout |
+| `--map-style` | `osm` | Map style, see [maps](maps/README.md) |
+| `--privacy lat,lon,km` | | Hide the map around, for example, your home |
 
-### De layout aanpassen
+### Changing the layout
 
-De 4K-layout staat in `gopro_overlay/layouts/default-3840x2160.xml`. Wat er nu in zit:
+The 4K layout is in `gopro_overlay/layouts/default-3840x2160.xml`. What it contains now:
 
-- linksboven: datum/tijd en snelheid, wit en half doorzichtig, zonder rand
-- linksonder: wijk (alleen als die bekend is), straat, buurt, plaats, provincie; de labels iets lichter dan de waarden
-- rechtsboven: kaart zonder rand, met zachte randen die in het beeld overlopen
-- uitgeschakeld (staan als commentaar in het bestand, terug te zetten): hoogte/helling met grafiek,
-  temperatuur, cadans, hartslag, GPS-info en de totale route (journey map / cairo)
+- top left: date/time and speed, white and semi-transparent, no outline
+- bottom left: district (only when known), street, locality, city, state; the labels slightly lighter than the values
+- top right: map without outline, with soft edges that blend into the picture
+- disabled (kept as comments in the file, can be switched back on): altitude/slope with chart,
+  temperature, cadence, heart rate, GPS info and the whole route (journey map / cairo)
 
-Na een wijziging: eerst een snapshot (stap 4), dan pas de volledige render.
+After a change: first a snapshot (step 4), then the full render.
 
-## Wat er nog openstaat
+## Still open
 
-- **Totale route-kaart**: uitgeschakeld, moet nog opnieuw ontworpen worden.
-- **Klok na de eerste clip**: omdat pauzes tussen clips wegvallen, loopt de klok na clip 1 niet meer gelijk
-  met de echte tijd van die dag (de data zelf loopt wel gelijk met het beeld).
-- **Wijk (district)** is vaak leeg: OpenStreetMap heeft voor Lelystad geen wijken. Wordt dan niet getoond.
-- **1080p-layout**: het locatieblok valt onder uit beeld.
-- **`gopro-dashboard.py` met `nnvgpu` op 4K** geeft een groene balk onderin (3840x2176); `gopro-render.py`
-  heeft dat probleem niet.
-- **Docker-image `gopro-dev-final`** (nodig voor stap 3) – hoe je die bouwt is nog niet beschreven.
-- **Beeldtests**: een deel van de tests in `tests/layout` en `tests/widgets` faalt (verschillen in Pillow-versie),
-  en opent bij elke fout een venster. Draai ze niet tijdens een render: honderden vensters vullen het
-  videogeheugen en laten de GPU-render crashen.
-- **Stap 1–3 in één keer**: nu nog drie losse handelingen; kan één script worden.
+- **Whole-route map**: disabled, still needs to be redesigned.
+- **Clock after the first clip**: because the pauses between clips are dropped, the clock no longer shows the real
+  time of day after clip 1 (the data itself stays in sync with the picture).
+- **District** is often empty: OpenStreetMap has no districts for Lelystad. It is hidden then.
+- **1080p layout**: the location block runs off the bottom of the frame.
+- **`gopro-dashboard.py` with `nnvgpu` at 4K** gives a green band at the bottom (3840x2176); `gopro-render.py`
+  does not have this problem.
+- **Docker image `gopro-dev-final`** (needed for step 3) – how to build it is not described yet.
+- **Image tests**: part of the tests in `tests/layout` and `tests/widgets` fail (Pillow version differences),
+  and they open a window for every failure. Don't run them during a render: hundreds of windows fill the
+  video memory and make the GPU render crash.
+- **Steps 1–3 in one go**: still three separate actions; could become one script.

@@ -57,7 +57,7 @@ from gopro_overlay.layout import Overlay
 from gopro_overlay.layout_xml import metric_accessor_from
 from gopro_overlay.log import log, fatal
 from gopro_overlay.timeunits import timeunits
-from gopro_overlay.video_source import VideoSource, has_audio, hms
+from gopro_overlay.video_source import VideoSource, has_audio, hms, parse_clip_filters
 
 # gopro-dashboard draws one overlay frame per 0.1s of video, and feeds them to ffmpeg at 10fps.
 OVERLAY_FPS = 10
@@ -76,6 +76,8 @@ def snapshot_arguments(argv) -> Tuple[argparse.Namespace, List[str]]:
                         help="Only write stills + data, skip composite/overlay/source clips")
     parser.add_argument("--videos", nargs="+", type=Path, default=None,
                         help="Use these clips, joined back-to-back, as the video (with --use-gpx-only and no INPUT)")
+    parser.add_argument("--clip-filter", nargs=2, action="append", metavar=("CLIP", "FILTER"), default=None,
+                        help="ffmpeg video filter for one clip, or a preset (night), e.g. --clip-filter ride0168.MP4 night")
     parser.add_argument("--snapshot-help", action="store_true", help="Show snapshot options")
 
     snap, rest = parser.parse_known_args(argv)
@@ -218,7 +220,9 @@ class FFMPEGSnapshotWriter:
 def extract_frame(ffmpeg: FFMPEG, source: VideoSource, at: float, dest: Path) -> bool:
     cmd = [
         str(ffmpeg._path()), "-hide_banner", "-loglevel", "error", "-y",
-        *source.frame_input(at), "-map", "0:v:0", "-frames:v", "1", str(dest)
+        *source.frame_input(at), "-map", "0:v:0",
+        *(["-vf", source.frame_filter(at)] if source.frame_filter(at) else []),
+        "-frames:v", "1", str(dest)
     ]
     result = subprocess.run(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
     if result.returncode != 0 or not dest.exists():
@@ -316,7 +320,8 @@ if __name__ == "__main__":
     if snap_args.videos:
         if inputpath is not None or not args.use_gpx_only:
             fatal("--videos only works with --use-gpx-only and without an INPUT video")
-        source, video_size = VideoSource.from_videos(ffmpeg_exe, snap_args.videos)
+        source, video_size = VideoSource.from_videos(ffmpeg_exe, snap_args.videos,
+                                                     filters=parse_clip_filters(snap_args.clip_filter))
         duration_s = source.duration
         if dimensions is None:
             dimensions = video_size
@@ -325,7 +330,8 @@ if __name__ == "__main__":
             f"(difference {overlay_s - duration_s:+.1f}s)")
     elif inputpath is not None:
         duration_s = loaded.video_duration.millis() / 1000.0
-        source = VideoSource([(inputpath, duration_s)], audio=has_audio(ffmpeg_exe, inputpath))
+        source = VideoSource([(inputpath, duration_s)], audio=has_audio(ffmpeg_exe, inputpath),
+                             filters=parse_clip_filters(snap_args.clip_filter))
     else:
         source = None
         duration_s = loaded.video_duration.millis() / 1000.0

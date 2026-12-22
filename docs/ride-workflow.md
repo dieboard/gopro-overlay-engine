@@ -36,10 +36,15 @@ All examples assume you are in the folder with the clips, for example
 ## Step 1 – GPS from every clip
 
 ```shell
-py REPO/bin/gopro-to-gpx.py ride0134.MP4 ride0134.gpx
-py REPO/bin/gopro-to-gpx.py ride0135.MP4 ride0135.gpx
-py REPO/bin/gopro-to-gpx.py ride0137.MP4 ride0137.gpx
+py REPO/bin/gopro-to-gpx.py --video-aligned ride0134.MP4 ride0134.gpx
+py REPO/bin/gopro-to-gpx.py --video-aligned ride0135.MP4 ride0135.gpx
+py REPO/bin/gopro-to-gpx.py --video-aligned ride0137.MP4 ride0137.gpx
 ```
+
+`--video-aligned` ties every GPS point to its moment in the video instead of to the camera's GPS clock, and leaves
+out points without GPS lock. Always use it for clips you are going to merge: at the start of a recording the GPS
+can take minutes to lock, with a clock that is not synced yet (seen: 2.5 minutes without lock and a clock 18 seconds
+off for the whole clip). Without this option the overlay of that clip would run 18 seconds early.
 
 ## Step 2 – Merge
 
@@ -51,7 +56,11 @@ py REPO/dockerGeoReverse/merge_gpx.py ride0134.gpx ride0135.gpx ride0137.gpx -o 
 
 `merge_gpx.py` reads the duration of the `.MP4` next to each GPX and places every clip at exactly the moment
 its video starts. (Older versions left a 1 second gap per clip, so the overlay fell further behind after every
-clip boundary.) The pauses between clips are dropped: the video is one continuous ride.
+clip boundary.) The pauses between clips are dropped: the video is one continuous ride, but the clock in the
+overlay still shows the real time of day, jumping at every clip boundary (each clip is a track in `ride.gpx`
+that records how far it was moved).
+
+GPX files in another folder than the videos: add `--video-dir FOLDER`.
 
 ## Step 3 – Street names (Photon, offline)
 
@@ -69,10 +78,11 @@ clip boundary.) The pauses between clips are dropped: the video is one continuou
 
 More about the Photon container: [dockerGeoReverse/README.md](../dockerGeoReverse/README.md).
 
-Already have a `ride.csv` from an older merged GPX? Then Photon does not need to run again:
+Already have a `ride.csv` from an older merged GPX? Then Photon does not need to run again. Take the street names
+over by position (works whatever changed in the GPX, as long as it comes from the same clips):
 
 ```shell
-py REPO/dockerGeoReverse/retime_csv.py ride_old.gpx ride.gpx ride_old.csv ride.csv
+py REPO/dockerGeoReverse/relocate_csv.py ride.gpx ride_old.csv ride.csv
 ```
 
 ## Step 4 – Snapshot: is everything right?
@@ -96,6 +106,18 @@ py REPO/bin/gopro-render.py --use-gpx-only --gpx ride.gpx --csv ride.csv --overl
 Result: `ride-overlay.mp4`, 4K60, H.264 ~60 Mbit/s, with the sound of the clips (about 60 GB for 2h14m).
 While rendering, the pieces are kept in `ride-overlay.mp4.chunks\`; at the end they are joined without
 quality loss and removed. Make sure you have about 2× the final size in free disk space.
+
+### A clip that is too dark
+
+Recorded at night with a daylight setting (fixed low ISO)? Brighten only that clip while rendering:
+
+```shell
+... --clip-filter ride0168.MP4 night
+```
+
+`night` lifts the shadows strongly and keeps the highlights. Any ffmpeg video filter works too, e.g.
+`--clip-filter ride0168.MP4 "eq=gamma=1.5"`. Use the same option with `gopro-snapshot.py` to check it first.
+The brightened clip renders slower (about 0.6x realtime at 4K60 instead of 1x).
 
 ### Pause, slow down, stop
 
@@ -194,8 +216,6 @@ After a change: first a snapshot (step 4), then the full render.
 ## Still open
 
 - **Whole-route map**: disabled, still needs to be redesigned.
-- **Clock after the first clip**: because the pauses between clips are dropped, the clock no longer shows the real
-  time of day after clip 1 (the data itself stays in sync with the picture).
 - **District** is often empty: OpenStreetMap has no districts for Lelystad. It is hidden then.
 - **1080p layout**: the location block runs off the bottom of the frame.
 - **`gopro-dashboard.py` with `nnvgpu` at 4K** gives a green band at the bottom (3840x2176); `gopro-render.py`

@@ -13,7 +13,7 @@ from gopro_overlay.common import smart_open
 from gopro_overlay.counter import ReasonCounter
 from gopro_overlay.ffmpeg import FFMPEG
 from gopro_overlay.ffmpeg_gopro import FFMPEGGoPro
-from gopro_overlay.framemeta_gpx import framemeta_to_gpx
+from gopro_overlay.framemeta_gpx import framemeta_to_gpx, framemeta_to_video_aligned_gpx
 from gopro_overlay.gpmf import GPS_FIXED_VALUES
 from gopro_overlay.jump_corrector import analyze_and_correct_jump
 from gopro_overlay.loading import GoproLoader
@@ -29,6 +29,10 @@ if __name__ == "__main__":
     parser.add_argument("--every", default=0, type=int,
                         help="Output a point every 'n' seconds. Default is output all points (usually 20/s)")
     parser.add_argument("--only-locked", action="store_true", help="Only output points where GPS is locked")
+    parser.add_argument("--video-aligned", action="store_true",
+                        help="Point times follow the video instead of the GPS clock (only locked points). "
+                             "Use this for clips that will be merged with merge_gpx.py: a late GPS lock or an "
+                             "unsynced GPS clock at the start of a recording then no longer shifts the overlay.")
 
     parser.add_argument("--gps-dop-max", type=float, default=10,
                         help="Max DOP - Points with greater DOP will be considered 'Not Locked'")
@@ -75,7 +79,15 @@ if __name__ == "__main__":
     locked_2d = lambda e: e.gpsfix in GPS_FIXED_VALUES
     filter_fn = locked_2d if args.only_locked else lambda e: True
 
-    gpx = framemeta_to_gpx(fm, step=datetime.timedelta(seconds=args.every), filter_fn=filter_fn)
+    if args.video_aligned:
+        if args.every:
+            raise SystemExit("--every cannot be combined with --video-aligned")
+        gpx, video_start, dropped = framemeta_to_video_aligned_gpx(fm, locked=locked_2d)
+        first = gpx.tracks[0].segments[0].points[0].time
+        log(f"Video starts at {video_start.isoformat()} (GPS time); first locked point "
+            f"{(first - video_start).total_seconds():.1f}s into the video; {dropped} points without lock left out")
+    else:
+        gpx = framemeta_to_gpx(fm, step=datetime.timedelta(seconds=args.every), filter_fn=filter_fn)
 
     dest: Optional[Path] = args.output
 

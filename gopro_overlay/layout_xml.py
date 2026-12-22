@@ -350,11 +350,16 @@ def quantity_formatter_from(element) -> Callable[[pint.Quantity], str]:
     )
 
 
+def clock_of(e: Entry):
+    """ Real time of day: differs from e.dt when merged clips had pauses between them (see merge_gpx.py) """
+    return e.clock or e.dt
+
+
 def date_formatter_from(entry: Callable[[], Entry], format_string, truncate=0, tz=None) -> Callable[[], str]:
     if truncate > 0:
-        return lambda: entry().dt.astimezone(tz=tz).strftime(format_string)[:-truncate]
+        return lambda: clock_of(entry()).astimezone(tz=tz).strftime(format_string)[:-truncate]
     else:
-        return lambda: entry().dt.astimezone(tz=tz).strftime(format_string)
+        return lambda: clock_of(entry()).astimezone(tz=tz).strftime(format_string)
 
 
 def date_formatter_from_element(element, entry: Callable[[], Entry]):

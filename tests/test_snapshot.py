@@ -73,7 +73,7 @@ def test_video_source_segment_over_clip_boundary():
                                                                              ("b.mp4", 0.0, 20.0)]
     inputs, n, graph = source.clip_inputs(90, 30)
     assert n == 2
-    assert graph == "[0:v:0][1:v:0]concat=n=2:v=1:a=0[src]"
+    assert graph == "[0:v:0]null[v0];[1:v:0]null[v1];[v0][v1]concat=n=2:v=1:a=0[src]"
 
 
 # --- merge_gpx.py / retime_csv.py ----------------------------------------------
@@ -166,4 +166,4 @@ def test_video_source_with_audio():
     assert graph == "[0:v:0]null[src];[0:a:0]anull[srca]"
 
     inputs, n, graph = video_source(audio=True).clip_inputs(90, 30)
-    assert graph == "[0:v:0][0:a:0][1:v:0][1:a:0]concat=n=2:v=1:a=1[src][srca]"
+    assert graph == "[0:v:0]null[v0];[1:v:0]null[v1];[v0][0:a:0][v1][1:a:0]concat=n=2:v=1:a=1[src][srca]"

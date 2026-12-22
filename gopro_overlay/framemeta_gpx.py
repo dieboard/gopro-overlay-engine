@@ -33,6 +33,47 @@ def framemeta_to_gpx(fm: FrameMeta, step: timedelta = timedelta(seconds=0), filt
     return gpx
 
 
+VIDEO_ALIGNED = "video-aligned"
+
+
+def framemeta_to_video_aligned_gpx(fm: FrameMeta, locked=lambda e: True):
+    """
+    GPX whose point times follow the video, not the camera's GPS clock.
+
+    Every point gets  time = video start + its position in the video.  The video start is taken from the
+    locked points (median of GPS time - video time), so a GPS clock that is not synced yet at the start of a
+    recording (seen: 2.5 minutes without lock, clock 18s off) does not shift the whole clip.
+    Points without a lock are left out: their position is usually stale.
+
+    The GPX's metadata time holds the video start and its description is VIDEO_ALIGNED, so merge_gpx.py
+    can place the clip exactly even when its first point is minutes into the video.
+
+    -> (gpx, video start datetime, number of points left out)
+    """
+    fm.check_modified()
+    kept = [(t, fm.frames[t]) for t in fm.framelist if locked(fm.frames[t])]
+    if not kept:
+        raise ValueError("No GPS lock in this video - cannot align GPS to the video")
+
+    offsets = sorted((e.dt - timedelta(microseconds=t.us)) for t, e in kept)
+    video_start = offsets[len(offsets) // 2]
+
+    gpx = gpxpy.gpx.GPX()
+    gpx.time = video_start
+    gpx.description = VIDEO_ALIGNED
+    track = gpxpy.gpx.GPXTrack()
+    gpx.tracks.append(track)
+    segment = gpxpy.gpx.GPXTrackSegment()
+    track.segments.append(segment)
+    for t, entry in kept:
+        segment.points.append(gpxpy.gpx.GPXTrackPoint(
+            time=video_start + timedelta(microseconds=t.us),
+            latitude=entry.point.lat,
+            longitude=entry.point.lon,
+            elevation=entry.alt.to("m").magnitude if entry.alt is not None else None))
+    return gpx, video_start, len(fm.framelist) - len(kept)
+
+
 class MergeMode(Enum):
     EXTEND = 0
     OVERWRITE = 1

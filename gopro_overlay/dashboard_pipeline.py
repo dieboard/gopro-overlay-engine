@@ -18,6 +18,7 @@ from gopro_overlay.ffmpeg_gopro import FFMPEGGoPro
 from gopro_overlay.framemeta import FrameMeta
 from gopro_overlay.framemeta_csv import merge_csv_with_gopro
 from gopro_overlay.framemeta_gpx import merge_gpx_with_gopro, timeseries_to_framemeta
+from gopro_overlay.gpx import video_start as gpx_video_start
 from gopro_overlay.gpmf import GPS_FIXED_VALUES, GPSFix
 from gopro_overlay.layout import speed_awareness_layout
 from gopro_overlay.layout_xml import layout_from_xml, load_xml_layout, Converters
@@ -127,6 +128,15 @@ def load_timeseries(args, ffmpeg_gopro: FFMPEGGoPro) -> LoadedTimeseries:
         fit_or_gpx_timeseries = load_external(external_file, units)
 
         log(f"GPX/FIT file:     {fmtdt(fit_or_gpx_timeseries.min)} -> {fmtdt(fit_or_gpx_timeseries.max)}")
+
+        if start_date is None:
+            # merge_gpx.py records when the video starts: the first point can be later (no GPS lock yet)
+            recorded_start = gpx_video_start(external_file)
+            if recorded_start is not None:
+                start_date = recorded_start
+                end_date = start_date + duration.timedelta() if duration is not None else fit_or_gpx_timeseries.max
+                log(f"Video start from GPX: {fmtdt(start_date)} "
+                    f"(first point {(fit_or_gpx_timeseries.min - start_date).total_seconds():.1f}s later)")
 
         # Give a bit of information here about what is going on
         if start_date is not None:

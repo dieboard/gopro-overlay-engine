@@ -56,7 +56,7 @@ from gopro_overlay.layout import Overlay
 from gopro_overlay.log import log, fatal
 from gopro_overlay.render_control import RenderControl, describe_speed, lower_priority
 from gopro_overlay.timeunits import timeunits
-from gopro_overlay.video_source import probe, hms
+from gopro_overlay.video_source import probe, hms, parse_clip_filters, clip_filter
 
 OVERLAY_FPS = 10
 # options that only steer the render, and may change between runs without invalidating chunks
@@ -73,6 +73,7 @@ def render_arguments(argv) -> Tuple[argparse.Namespace, List[str]]:
     parser.add_argument("--low-priority", action="store_true")
     parser.add_argument("--keep-chunks", action="store_true")
     parser.add_argument("--restart", action="store_true")
+    parser.add_argument("--clip-filter", nargs=2, action="append", metavar=("CLIP", "FILTER"), default=None)
     parser.add_argument("--render-help", action="store_true")
     ours, rest = parser.parse_known_args(argv)
     if ours.render_help:
@@ -96,6 +97,7 @@ class Clip:
     frames: int
     fps: Fraction
     size: Optional[Dimension] = None
+    filter: Optional[str] = None  # --clip-filter: ffmpeg filter applied to this clip's video before the overlay
 
     @property
     def frame_duration(self) -> float:
@@ -151,12 +153,26 @@ def overlay_window(chunk: Chunk) -> Tuple[int, int, float]:
     return j0, max(1, j_end - j0), j0 / OVERLAY_FPS - chunk.start
 
 
+def uses_cuda_frames(options: FFMPEGOptions) -> bool:
+    """ The profile decodes into GPU memory (-hwaccel_output_format cuda) """
+    args = list(options.input)
+    return any(a == "-hwaccel_output_format" and i + 1 < len(args) and args[i + 1] == "cuda"
+               for i, a in enumerate(args))
+
+
 def chunk_command(ffmpeg: FFMPEG, options: FFMPEGOptions, clip: Clip, chunk: Chunk, size: Dimension,
                   overlay_offset: float, out: Path, video_size: Optional[Dimension] = None) -> List[str]:
     fd = clip.frame_duration
     seek = max(0.0, chunk.first_frame * fd - fd / 2)  # half a frame early: the first frame kept is exactly first_frame
     # rebase both inputs to the chunk start, then hand over to the (profile's) overlay filter
-    rebase = (f"[0:v]setpts=PTS-STARTPTS[m];"
+    main = "setpts=PTS-STARTPTS"
+    if clip.filter:
+        if uses_cuda_frames(options):
+            # the filter runs on the CPU: fetch the decoded frame from the GPU and hand it back afterwards
+            main += f",hwdownload,format=nv12,{clip.filter},format=nv12,hwupload"
+        else:
+            main += f",{clip.filter}"
+    rebase = (f"[0:v]{main}[m];"
               f"[1:v]setpts=PTS-STARTPTS+({overlay_offset:.6f}/TB)[o];")
     graph = rebase + options.filter_complex.replace("[0:v]", "[m]").replace("[1:v]", "[o]")
     if video_size is not None and graph.rstrip().endswith("_cuda"):
@@ -361,13 +377,18 @@ if __name__ == "__main__":
         fatal("gopro-render needs a source video: INPUT or --videos")
 
     infos = [probe(ffmpeg_exe, v) for v in videos]
+    clip_filters = parse_clip_filters(ours.clip_filter)
+    unknown = set(clip_filters) - {v.name.lower() for v in videos}
+    if unknown:
+        fatal(f"--clip-filter for a clip that is not rendered: {', '.join(sorted(unknown))}")
     clips = []
     offset = 0.0
     for video, info in zip(videos, infos):
         if not info["fps"] or not info["frames"]:
             fatal(f"Unable to read frame rate / frame count of {video}")
         clips.append(Clip(path=video, offset=offset, frames=info["frames"], fps=info["fps"],
-                          size=Dimension(info["width"], info["height"])))
+                          size=Dimension(info["width"], info["height"]),
+                          filter=clip_filter(clip_filters, video)))
         log(f"Clip {video.name}: {hms(info['duration'])}, {info['frames']} frames at {float(info['fps']):.3f} fps")
         offset += info["duration"]
     audio = all(i["audio"] for i in infos)

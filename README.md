@@ -14,6 +14,13 @@ Discuss on [GitHub Discussions](https://github.com/time4tea/gopro-dashboard-over
 - Cut sections from GoPro movies (including metadata)
 - Linux, Mac, Windows!
 
+## Ride workflow (this fork)
+
+Multiple GoPro clips → one 4K YouTube video with speed, street names and a moving map:
+see **[docs/ride-workflow.md](docs/ride-workflow.md)** (Dutch).
+
+![4K ride overlay](examples/2026-12-ride-4k-overview.jpg)
+
 ## Introduction Video
 
 [![Intro Video](https://img.youtube.com/vi/qTwPVjNXJ8o/0.jpg)](https://www.youtube.com/watch?v=qTwPVjNXJ8o)

@@ -1,122 +1,80 @@
-# Geo Reverse Service (Photon)
+# Street names for a ride (Photon, offline)
 
-This directory contains a Docker setup for running a [Photon](https://photon.komoot.io/) instance for reverse geocoding. Photon is an open-source reverse geocoder powered by OpenStreetMap.
+Adds street, district, locality, city and state to every point of a GPX file, using a local
+[Photon](https://photon.komoot.io/) reverse geocoder (OpenStreetMap data). The result is the CSV that
+`--csv` of `gopro-dashboard.py` / `gopro-render.py` / `gopro-snapshot.py` reads.
 
-### Prerequisites
+This is step 3 of the [ride workflow](../docs/ride-workflow.md).
 
-Before you begin, ensure you have the following installed and running on your system:
+## What is in this folder
 
-* **Docker:** [Installation Guide](https://docs.docker.com/get-docker/)
-* **Docker Compose:** [Installation Guide](https://docs.docker.com/compose/install/) (Often included with Docker Desktop).
+| File | Purpose |
+|---|---|
+| `docker-compose.yml` | Two services: `photon` (the geocoder, Netherlands) and `gopro-script` (runs `bin/gopro-to-csv.py`) |
+| `Dockerfile` | Image for `gopro-script`: Python + this repository, nothing else |
+| `.env.example` | Template for `.env`: which folder and files to use |
+| `run_process.bat` / `run_process.ps1` | Start Photon, wait until it is ready, make the CSV, stop again |
+| `merge_gpx.py` | Merge the GPX files of several clips (step 2) |
+| `retime_csv.py` | Move an existing CSV onto a re-merged GPX, without running Photon again |
+| `analyze_durations.py`, `inspect_gpx.py` | Checks: compare GPX/CSV duration with the video, summarise GPX files |
 
-## Setup & Running
+## Requirements
 
-### Step 1: Prepare the Data Directory
+- [Docker Desktop](https://docs.docker.com/get-docker/), running
+- Several GB free disk space for the Photon index of the Netherlands
 
-Create a directory to hold the OpenStreetMap data. In your project's root folder, run this command in the terminal:
+## Making the CSV
 
-```bash
-mkdir data
+1. Copy `.env.example` to `.env` and fill in your ride:
 
+   ```ini
+   VIDEO_DIR=C:\GoPro\100GOPRO-Rondom-Lelystad
+   VIDEO_FILE=ride.gpx
+   OUTPUT_FILE=ride.csv
+   ```
+
+   `VIDEO_FILE` is the merged GPX from `merge_gpx.py`. `.env` is not committed, so it can differ per ride.
+
+2. Run `run_process.bat` (double-click, or from a terminal in this folder; `run_process.ps1` does the same).
+
+It starts Photon and waits until it is healthy, builds the `gopro-script` image if needed (also after code
+changes), writes `ride.csv` next to the GPX, and stops the containers again.
+
+**The first run takes long:** Photon downloads and unpacks the index for the Netherlands (`REGION=netherlands`)
+into the Docker volume `photon_data`. Later runs reuse it and start much faster.
+
+The CSV looks like this (district and locality are empty where OpenStreetMap has none):
+
+```text
+time,lat,lon,street,city,state,district,locality
+2025-08-25T12:42:18.199000+00:00,52.3919576,5.2977545,Prismastraat,Almere,Flevoland,Almere Buiten,Regenboogbuurt
 ```
 
-### Step 2: Download OpenStreetMap Data
+## Without the script
 
-This service requires an OpenStreetMap data file in .osm.pbf format. For this example, we'll use data for the Netherlands.
+Start only Photon, and run `gopro-to-csv.py` with your local Python:
 
-Download netherlands-latest.osm.pbf from Geofabrik.
-
-Place the downloaded file inside the data directory you created in the previous step.
-
-Your directory structure should now look like this:
-
-```bash
-.
-├── data/
-│   └── netherlands-latest.osm.pbf
-└── docker-compose.yml
-
+```shell
+docker compose up -d photon
+py ../bin/gopro-to-csv.py --gpx --reverse-geocode --street-state-only ride.gpx ride.csv
+docker compose stop
 ```
 
-### Step 3: Update docker-compose.yml (Optional)
+Test that Photon answers (Amsterdam):
 
-Create a file named docker-compose.yml in your project's root folder and add the following content. This configuration mounts your local data directory into the container, which is the most efficient way to handle large data files.
-
-```bash
-YAML
-
-version: '3.8'
-services:
-  photon:
-    image: rtuszik/photon-docker:latest
-    container_name: photon_reverse_geocoder
-    ports:
-      # Maps port 2322 on your machine to port 2322 in the container.
-      - "2322:2322"
-    volumes:
-      # Mounts your local './data' directory into the container.
-      # Photon will automatically find and import the .osm.pbf file from here.
-      - ./data:/photon/photon_data
-    command: ["-nominatim-import", "-host", "0.0.0.0", "-port", "2322"]
-
-```
-
-### Step 4: Start the Service
-
-With the data file in place and your docker-compose.yml saved, start the service using the VS Code terminal:
-
-```bash
-Bash
-
-docker-compose up -d```
-(The -d flag runs the container in the background.)
-
-The first time you run this, it will take a significant amount of time to import the OpenStreetMap data. You can watch the progress by running docker logs -f dockergeoreverse-photon-1 or open Docker Desktop and click on Containers photon-1. 
-
-Testing the Service
-Once the import is complete, the service will be available on port 2322. You can test it by making a reverse geocoding request. For example, to find out what's at latitude 52.37 and longitude 4.89 (Amsterdam), open your terminal and use curl:
-
-Bash
-```bash
+```shell
 curl "http://localhost:2322/reverse?lon=4.89&lat=52.37"
-
 ```
 
-You should receive a GeoJSON response with details about the location. 🌍
+Logs: `docker logs -f photon_geocoder`, or Docker Desktop → Containers.
 
-### Step 5: Reverse Geocoding with Docker
+## Merging clips (GPX + location CSV)
 
-The `gopro-to-csv.py` script can enrich your data with street and city names by using a reverse geocoding service.Once the Photon container is running, you can use the `--reverse-geocode` flag.
-Now street, city and state are used from docker (and timestamp from coridnations), in the link above you can see all available data that could be added lateron in this extraction step.
-
-Here is an example command:
+Convert every clip to GPX, merge them in video order, then make the CSV of the merged GPX as above:
 
 ```sh
-py Bin/gopro-to-csv.py --street-state-only --simple-output your_video.MP4 output.csv
-
-```
-
-### Step 6: Create a Overlay
-
-The `output.csv` can enrich your overlay data with street and city names. You can use the `--location` flag.
-
-Here is an example command:
-
-```sh
-py Bin/gopro-to-csv.py --street-state-only --simple-output your_overlay.mov output.csv
-
-
-```
-
-
-
-### Merging clips (GPX + location CSV)
-
-Convert every clip to GPX, merge them in video order, and geocode the merged GPX:
-
-```sh
-py bin/gopro-to-gpx.py ride0134.MP4 ride0134.gpx      # per clip
-py dockerGeoReverse/merge_gpx.py ride0134.gpx ride0135.gpx ride0137.gpx -o ride.gpx
+py ../bin/gopro-to-gpx.py ride0134.MP4 ride0134.gpx      # per clip
+py merge_gpx.py ride0134.gpx ride0135.gpx ride0137.gpx -o ride.gpx
 ```
 
 `merge_gpx.py` places every clip at the exact moment its video starts in the joined video, using the
@@ -126,7 +84,7 @@ the overlay run ~1s late per clip boundary.
 Already have a CSV from an older merged GPX? Re-time it instead of running Photon again:
 
 ```sh
-py dockerGeoReverse/retime_csv.py ride_old.gpx ride.gpx ride_old.csv ride.csv
+py retime_csv.py ride_old.gpx ride.gpx ride_old.csv ride.csv
 ```
 
-Check the sync with `gopro-snapshot.py` (see docs/bin) before rendering the full overlay.
+Check the sync with `gopro-snapshot.py` (see [docs/bin](../docs/bin/README.md)) before rendering the full overlay.

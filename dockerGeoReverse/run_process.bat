@@ -3,7 +3,7 @@ REM This script automates the service startup process.
 
 REM Step 1: Start the photon service in the background.
 echo Starting Photon service in the background...
-docker-compose up -d photon
+docker compose up -d photon
 
 REM Step 2: Wait for the photon service to become 'healthy'.
 echo.
@@ -31,14 +31,14 @@ echo Starting the GoPro script now...
 echo.
 
 REM Step 3: Start the gopro-script in interactive mode.
-docker-compose run --rm gopro-script
+docker compose run --rm --build gopro-script
 
 echo.
 echo Script finished.
 
 REM Step 4: Shut down all containers cleanly.
 echo Shutting down all services...
-docker-compose stop
+docker compose stop
 
 echo.
 echo All done.
